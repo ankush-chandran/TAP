@@ -12,6 +12,18 @@
     "liveness_tier": "snapshot"
   },
   {
+    "id": "networks-fnftp-geojson",
+    "title": "FNFTP",
+    "namespace": "networks",
+    "format": "geojson",
+    "url": "./data/networks/FNFTP.geojson",
+    "color": "#6366f1",
+    "source": "Atlas Repo (networks)",
+    "as_of": "2026-12-10",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot"
+  },
+  {
     "id": "networks-mbmc-all-lakes-geojson",
     "title": "MBMC All Lakes",
     "namespace": "networks",
