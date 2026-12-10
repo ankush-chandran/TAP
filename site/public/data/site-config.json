@@ -1,10 +1,10 @@
 {
   "extent": {
     "center": [
-      72.86293,
-      19.30087
+      72.85817,
+      19.31324
     ],
-    "zoom": 12.58,
+    "zoom": 13.17,
     "pitch": 0,
     "bearing": 0
   },
@@ -13,7 +13,7 @@
       "fillColor": "#2563eb",
       "fillOpacity": 0.28,
       "lineColor": "#020203",
-      "lineWidth": 1.5,
+      "lineWidth": 0.5,
       "lineOpacity": 0.9,
       "lineDash": "solid",
       "pointColor": "#2563eb",
@@ -29,8 +29,8 @@
       "lineWidth": 2.5,
       "lineOpacity": 0.9,
       "lineDash": "solid",
-      "pointColor": "#1452d7",
-      "pointRadius": 6,
+      "pointColor": "#4176e6",
+      "pointRadius": 8,
       "pointOpacity": 1,
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 0.5
