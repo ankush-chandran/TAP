@@ -24,6 +24,18 @@
     "liveness_tier": "snapshot"
   },
   {
+    "id": "networks-lakes-geojson",
+    "title": "Lakes",
+    "namespace": "networks",
+    "format": "geojson",
+    "url": "./data/networks/Lakes.geojson",
+    "color": "#6366f1",
+    "source": "Atlas Repo (networks)",
+    "as_of": "2026-12-10",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot"
+  },
+  {
     "id": "fnftp-fnftp-geojson",
     "title": "FNFTP",
     "namespace": "fnftp",
