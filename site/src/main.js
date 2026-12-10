@@ -109,6 +109,7 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     ttBoxWidth: 230,
     ttPadding: 8,
     ttRadius: 10,
+    ttDelay: 1.0,
     ...extra
   };
 }
@@ -196,10 +197,14 @@ function applyTooltipBoxStyle(el, s) {
 }
 
 // =========================================================
-// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Tooltip)
+// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Delayed Tooltip)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
-function showAttrTooltip(x, y, props, style) {
+let ttTimer = null;
+let ttActiveKey = null;
+let ttPos = { x: 0, y: 0 };
+
+function renderTooltipNow(props, style) {
   const rows = (style.tooltipFields || [])
     .filter(k => props && props[k] != null && String(props[k]).trim() !== '')
     .map(k => `<div class="tt-row"><span class="tt-key">${k}:</span>${props[k]}</div>`)
@@ -208,10 +213,38 @@ function showAttrTooltip(x, y, props, style) {
   applyTooltipBoxStyle(tooltipEl, style);
   tooltipEl.innerHTML = rows;
   tooltipEl.style.display = 'block';
-  tooltipEl.style.left = `${x + 14}px`;
-  tooltipEl.style.top = `${y + 14}px`;
+  tooltipEl.style.left = `${ttPos.x + 14}px`;
+  tooltipEl.style.top = `${ttPos.y + 14}px`;
 }
-function hideAttrTooltip() { tooltipEl.style.display = 'none'; }
+
+function showAttrTooltip(x, y, props, style, key = 'default') {
+  ttPos = { x, y };
+  if (tooltipEl.style.display === 'block' && ttActiveKey === key) {
+    tooltipEl.style.left = `${x + 14}px`;
+    tooltipEl.style.top = `${y + 14}px`;
+    return;
+  }
+  if (ttActiveKey !== key) {
+    clearTimeout(ttTimer);
+    tooltipEl.style.display = 'none';
+    ttActiveKey = key;
+    const delayMs = Math.max(0, Number(style.ttDelay ?? 1.0) * 1000);
+    if (delayMs === 0) {
+      renderTooltipNow(props, style);
+    } else {
+      ttTimer = setTimeout(() => {
+        if (ttActiveKey === key) renderTooltipNow(props, style);
+      }, delayMs);
+    }
+  }
+}
+
+function hideAttrTooltip() {
+  clearTimeout(ttTimer);
+  ttTimer = null;
+  ttActiveKey = null;
+  tooltipEl.style.display = 'none';
+}
 
 function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible' } = {}) {
   const srcId = `src-${id}`;
@@ -249,7 +282,13 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
     map.on('mousemove', `${srcId}-pt`, e => {
       const info = layerMetaMap.get(id);
       if (!info?.style.showTooltip || !e.features?.[0]) { hideAttrTooltip(); return; }
-      showAttrTooltip(e.originalEvent.clientX, e.originalEvent.clientY, e.features[0].properties, info.style);
+      showAttrTooltip(
+        e.originalEvent.clientX,
+        e.originalEvent.clientY,
+        e.features[0].properties,
+        info.style,
+        `${id}-${JSON.stringify(e.features[0].geometry.coordinates)}`
+      );
     });
     map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
@@ -625,7 +664,7 @@ function renderLensFeatures() {
       });
 
       el.addEventListener('mousemove', ev => {
-        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style);
+        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style, key);
       });
       el.addEventListener('mouseleave', hideAttrTooltip);
 
@@ -800,7 +839,8 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
     makeRangeField('Text Size (px)', styleObj.ttFontSize ?? 12, 9, 20, 0.5, v => { styleObj.ttFontSize = v; onUpdate(); }),
     makeRangeField('Box Max Width (px)', styleObj.ttBoxWidth ?? 230, 120, 380, 10, v => { styleObj.ttBoxWidth = v; onUpdate(); }),
     makeRangeField('Box Padding (px)', styleObj.ttPadding ?? 8, 3, 18, 1, v => { styleObj.ttPadding = v; onUpdate(); }),
-    makeRangeField('Corner Radius (px)', styleObj.ttRadius ?? 10, 0, 20, 1, v => { styleObj.ttRadius = v; onUpdate(); })
+    makeRangeField('Corner Radius (px)', styleObj.ttRadius ?? 10, 0, 20, 1, v => { styleObj.ttRadius = v; onUpdate(); }),
+    makeRangeField('Hover Delay (s)', styleObj.ttDelay ?? 1.0, 0, 3, 0.1, v => { styleObj.ttDelay = v; onUpdate(); })
   );
   return grp;
 }
