@@ -1,0 +1,26 @@
+{
+  "name": "atlas-mira-road",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.0.0",
+    "@deck.gl/geo-layers": "^9.0.0",
+    "@deck.gl/layers": "^9.0.0",
+    "@deck.gl/mapbox": "^9.0.0",
+    "maplibre-gl": "^5.0.0",
+    "maplibre-gl-splat": "^0.3.0",
+    "pmtiles": "^4.0.0",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  },
+  "overrides": {
+    "three": "^0.186.1"
+  }
+}
