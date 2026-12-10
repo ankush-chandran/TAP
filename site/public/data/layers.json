@@ -11,4 +11,19 @@
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot"
   }
+
+  {
+  "id": "mbmc-all-lakes-geojson",
+  "title": "MBMC_All Lakes.geojson",
+  "namespace": "baseline",
+  "format": "geojson",
+  "url": ".data\\baseline\\MBMC_All Lakes.geojson",
+  "color": "#313a4e",
+  "source": "CRDC",
+  "as_of": "2026-12-10",
+  "licence": "CC-BY-4.0",
+  "liveness_tier": "snapshot"
+}
+
 ]
+
