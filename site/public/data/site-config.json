@@ -39,6 +39,24 @@
       "opacity": 0.7,
       "brightness": 1.13,
       "saturation": 0.1
+    },
+    "fnftp": {
+      "fillColor": "#f87171",
+      "fillOpacity": 0.28,
+      "lineColor": "#f87171",
+      "lineWidth": 3.5,
+      "lineOpacity": 0.9,
+      "lineDash": "solid",
+      "pointColor": "#f87171",
+      "pointRadius": 5,
+      "pointOpacity": 0.95,
+      "pointStrokeColor": "#ffffff",
+      "pointStrokeWidth": 1.5,
+      "labelField": "Name",
+      "showTooltip": true,
+      "tooltipFields": [
+        "Name"
+      ]
     }
   }
 }

@@ -21,6 +21,12 @@ const ATLAS_TUNING = {
 const STORAGE_KEY = 'atlas_site_config_v2';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
+const FONT_STACKS = {
+  sans: "'Inter', system-ui, sans-serif",
+  mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  serif: "Georgia, 'Times New Roman', serif"
+};
+
 // =========================================================
 // 1. CONFIG & STATE
 // =========================================================
@@ -69,12 +75,18 @@ map.on('rotate', syncNorthNeedle);
 map.on('load', syncNorthNeedle);
 document.getElementById('btn-north').addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
 
+// Markers scale strongly with zoom; tooltips scale gently (0.82x..1.18x) so text stays readable
 function getZoomScale() {
   const z = map.getZoom();
   return Math.max(0.22, Math.min(1.12, (z - 9.2) * 0.165));
 }
+function getTooltipZoomScale() {
+  const z = map.getZoom();
+  return Math.max(0.82, Math.min(1.18, 0.72 + (z - 10) * 0.065));
+}
 function syncZoomScale() {
   document.documentElement.style.setProperty('--zoom-scale', getZoomScale().toFixed(3));
+  document.documentElement.style.setProperty('--tt-zoom-scale', getTooltipZoomScale().toFixed(3));
 }
 map.on('zoom', syncZoomScale);
 map.on('load', syncZoomScale);
@@ -86,15 +98,21 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
   return {
     fillColor: color, fillOpacity: 0.28,
     lineColor: color, lineWidth: 3.5, lineOpacity: 0.9, lineDash: 'solid',
-    pointColor: color, pointRadius: 5, pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
+    pointColor: color, pointRadius: 5, pointScale: 1.0, dotSize: 14,
+    pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
     labelField: 'name',
     showTooltip: true,
     tooltipFields: ['name', 'description'],
+    ttTheme: 'dark',
+    ttFont: 'sans',
+    ttFontSize: 12,
+    ttBoxWidth: 230,
+    ttPadding: 8,
+    ttRadius: 10,
     ...extra
   };
 }
 
-// Retained Dummy Place Markers (plus any GeoJSON dropped into data/places/)
 const PLACE_DUMMY_GEOJSON = {
   type: 'FeatureCollection',
   features: [
@@ -105,7 +123,6 @@ const PLACE_DUMMY_GEOJSON = {
   ]
 };
 
-// Studio Dummy Features + Point Markers with varied camera views (plus any GeoJSON in data/scenarios/)
 const STUDIO_DUMMY_GEOJSON = {
   type: 'FeatureCollection',
   features: [
@@ -129,10 +146,10 @@ const lensCollections = {
 const fnftpCollections = [];
 
 const lensLayerStyles = {
-  place:    defaultLayerStyle('#f43f5e', { showTooltip: false }),
+  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5 }),
   networks: defaultLayerStyle('#6366f1', { showTooltip: true }),
   studio:   defaultLayerStyle('#0d9488', { showTooltip: true }),
-  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'] })
+  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14 })
 };
 
 const layerMetaMap = new Map();
@@ -167,16 +184,28 @@ function detectGeometries(geojson) {
   return geom;
 }
 
+// Helper to apply custom tooltip theme, font, text size, box width, padding & radius
+function applyTooltipBoxStyle(el, s) {
+  el.classList.remove('tt-theme-dark', 'tt-theme-light', 'tt-theme-glass', 'tt-theme-minimal');
+  el.classList.add('tt-box', `tt-theme-${s.ttTheme || 'dark'}`);
+  el.style.setProperty('--tt-size', `${s.ttFontSize ?? 12}px`);
+  el.style.setProperty('--tt-width', `${s.ttBoxWidth ?? 230}px`);
+  el.style.setProperty('--tt-pad', `${s.ttPadding ?? 8}px`);
+  el.style.setProperty('--tt-radius', `${s.ttRadius ?? 10}px`);
+  el.style.setProperty('--tt-font', FONT_STACKS[s.ttFont || 'sans'] || FONT_STACKS.sans);
+}
+
 // =========================================================
 // 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Tooltip)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
-function showAttrTooltip(x, y, props, fields) {
-  const rows = (fields || [])
+function showAttrTooltip(x, y, props, style) {
+  const rows = (style.tooltipFields || [])
     .filter(k => props && props[k] != null && String(props[k]).trim() !== '')
     .map(k => `<div class="tt-row"><span class="tt-key">${k}:</span>${props[k]}</div>`)
     .join('');
   if (!rows) { tooltipEl.style.display = 'none'; return; }
+  applyTooltipBoxStyle(tooltipEl, style);
   tooltipEl.innerHTML = rows;
   tooltipEl.style.display = 'block';
   tooltipEl.style.left = `${x + 14}px`;
@@ -210,7 +239,7 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
       layout: {
         visibility: initialVis === 'visible' && style.labelField ? 'visible' : 'none',
         'text-field': style.labelField ? ['get', style.labelField] : '',
-        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 11.5, 17, 13],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 14],
         'text-offset': [0, 1.2], 'text-anchor': 'top'
       },
       paint: { 'text-color': '#0f172a', 'text-halo-color': '#f6f5f0', 'text-halo-width': 1.5 }
@@ -220,7 +249,7 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
     map.on('mousemove', `${srcId}-pt`, e => {
       const info = layerMetaMap.get(id);
       if (!info?.style.showTooltip || !e.features?.[0]) { hideAttrTooltip(); return; }
-      showAttrTooltip(e.originalEvent.clientX, e.originalEvent.clientY, e.features[0].properties, info.style.tooltipFields);
+      showAttrTooltip(e.originalEvent.clientX, e.originalEvent.clientY, e.features[0].properties, info.style);
     });
     map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
@@ -235,10 +264,12 @@ function applyGeoLayerStyle(id, s) {
   info.style = s;
   const dash = s.lineDash === 'dashed' ? [4, 3] : s.lineDash === 'dotted' ? [1, 2] : [1, 0];
   const lw = Number(s.lineWidth), pr = Number(s.pointRadius), sw = Number(s.pointStrokeWidth);
+  const ts = Number(s.ttFontSize ?? 12);
 
   const zoomLineW = ['interpolate', ['linear'], ['zoom'], 10, Math.max(0.4, lw * 0.22), 13, Math.max(0.8, lw * 0.55), 15, lw, 17.5, lw * 1.45];
   const zoomPtR   = ['interpolate', ['linear'], ['zoom'], 10, Math.max(1.2, pr * 0.25), 13, Math.max(2.2, pr * 0.55), 15, pr, 17.5, pr * 1.4];
   const zoomSw    = ['interpolate', ['linear'], ['zoom'], 10, sw * 0.3, 15, sw];
+  const zoomTxt   = ['interpolate', ['linear'], ['zoom'], 11, Math.max(9, ts * 0.85), 14.5, ts, 17.5, ts * 1.15];
 
   if (map.getLayer(`${info.srcId}-fill`)) {
     map.setPaintProperty(`${info.srcId}-fill`, 'fill-color', s.fillColor);
@@ -266,6 +297,7 @@ function applyGeoLayerStyle(id, s) {
   if (map.getLayer(`${info.srcId}-label`)) {
     const showLbl = info.visible && Boolean(s.labelField);
     map.setLayoutProperty(`${info.srcId}-label`, 'visibility', showLbl ? 'visible' : 'none');
+    map.setLayoutProperty(`${info.srcId}-label`, 'text-size', zoomTxt);
     if (s.labelField) map.setLayoutProperty(`${info.srcId}-label`, 'text-field', ['get', s.labelField]);
   }
 }
@@ -281,6 +313,25 @@ function setGeoLayerVisibility(id, visible) {
   });
 }
 
+function applyBasemapStyle(bm) {
+  if (!bm) return;
+  if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
+  if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
+  if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
+  if (bm.lensSize != null) {
+    document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
+    ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
+  }
+  if (bm.edgeScale != null && map.getLayer('atlas-building-ink-edges')) {
+    const k = Number(bm.edgeScale);
+    map.setPaintProperty('atlas-building-ink-edges', 'line-width', [
+      'interpolate', ['linear'], ['zoom'],
+      13, ATLAS_TUNING.buildingEdgeWidthMin * k,
+      16, ATLAS_TUNING.buildingEdgeWidthMax * k
+    ]);
+  }
+}
+
 function applyAllSavedStyles() {
   layerMetaMap.forEach((info, id) => {
     if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] });
@@ -288,12 +339,7 @@ function applyAllSavedStyles() {
   ['place', 'networks', 'studio', 'fnftp'].forEach(k => {
     if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] };
   });
-  const bm = workingConfig.styles.basemap;
-  if (bm) {
-    if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
-    if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
-    if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
-  }
+  applyBasemapStyle(workingConfig.styles.basemap);
   renderLensFeatures();
   renderFnftpPoints();
 }
@@ -347,7 +393,7 @@ map.on('style.load', () => {
 });
 
 // =========================================================
-// 5. AUTO-LOAD REPO LAYERS (Baseline, Places, Networks, Studio, FNFTP)
+// 5. AUTO-LOAD REPO LAYERS
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -551,14 +597,24 @@ function renderLensFeatures() {
       const el = document.createElement('div');
       el.className = 'place-node';
       el.style.setProperty('--p-color', props._color || style.pointColor);
+      el.style.setProperty('--pt-scale', String(style.pointScale ?? 1.0));
 
       const lblField = style.labelField;
       const lblText = lblField && props[lblField] != null ? String(props[lblField]) : '';
       const subText = mode === 'place' || mode === 'studio' ? (props.description || '') : '';
-      el.innerHTML = `
-        <div class="place-ring"><div class="place-core"></div></div>
-        ${lblText ? `<div class="place-card">${lblText}${subText ? `<small>${subText}</small>` : ''}</div>` : ''}
-      `;
+
+      const ring = document.createElement('div');
+      ring.className = 'place-ring';
+      ring.innerHTML = '<div class="place-core"></div>';
+      el.appendChild(ring);
+
+      if (lblText) {
+        const card = document.createElement('div');
+        card.className = 'place-card';
+        applyTooltipBoxStyle(card, style);
+        card.innerHTML = `${lblText}${subText ? `<small>${subText}</small>` : ''}`;
+        el.appendChild(card);
+      }
 
       el.addEventListener('click', ev => {
         ev.stopPropagation();
@@ -569,7 +625,7 @@ function renderLensFeatures() {
       });
 
       el.addEventListener('mousemove', ev => {
-        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style.tooltipFields);
+        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style);
       });
       el.addEventListener('mouseleave', hideAttrTooltip);
 
@@ -590,7 +646,7 @@ function renderLensFeatures() {
   updateLens();
 }
 
-// FNFTP Gently Pulsating Points (random staggered pulse timing; lens reveals name + description)
+// FNFTP Gently Pulsating Points (random staggered pulses + custom dot & tooltip size/style)
 function renderFnftpPoints() {
   fnftpOverlay.innerHTML = '';
   fnftpEntries = [];
@@ -609,9 +665,14 @@ function renderFnftpPoints() {
       const el = document.createElement('div');
       el.className = 'fnftp-node';
       el.style.setProperty('--fnftp-c', style.pointColor);
-      // Stagger each dot's pulse timing randomly so they ripple organically
+      el.style.setProperty('--dot-size', `${style.dotSize ?? 14}px`);
+      el.style.setProperty('--dot-opacity', String(style.pointOpacity ?? 0.95));
       el.style.setProperty('--pulse-delay', `${-(Math.random() * 2.8).toFixed(2)}s`);
       el.style.setProperty('--pulse-dur', `${(2.0 + Math.random() * 1.2).toFixed(2)}s`);
+
+      const dot = document.createElement('div');
+      dot.className = 'fnftp-dot';
+      el.appendChild(dot);
 
       const titleField = style.labelField || 'name';
       const titleVal = props[titleField] || props.name || 'FNFTP Point';
@@ -622,13 +683,12 @@ function renderFnftpPoints() {
             .join('')
         : '';
 
-      el.innerHTML = `
-        <div class="fnftp-dot"></div>
-        <div class="fnftp-card">
-          ${style.labelField ? `<div class="fn-title">${titleVal}</div>` : ''}
-          ${attrHtml}
-        </div>
-      `;
+      const card = document.createElement('div');
+      card.className = 'fnftp-card';
+      applyTooltipBoxStyle(card, style);
+      card.innerHTML = `${style.labelField ? `<div class="fn-title">${titleVal}</div>` : ''}${attrHtml}`;
+      el.appendChild(card);
+
       forwardWheelToMap(el);
       fnftpOverlay.appendChild(el);
       fnftpEntries.push({ coords: coord, el });
@@ -698,13 +758,13 @@ map.on('move', () => {
 });
 
 // =========================================================
-// 7. EDIT MODE, STYLE + LABEL + TOOLTIP EDITOR & SAVE MODAL
+// 7. EDIT MODE, STYLE + SIZE + TOOLTIP EDITOR & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
 
 function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
-  const grp = makeGroup('Labels & Tooltip');
+  const grp = makeGroup('Labels & Tooltip Box');
 
   const lblDiv = document.createElement('div'); lblDiv.className = 'field';
   lblDiv.innerHTML = `<label>Point Label Field</label><select>
@@ -733,6 +793,15 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
     attrWrap.appendChild(pill);
   });
   grp.appendChild(attrWrap);
+
+  grp.append(
+    makeSelectField('Tooltip Style', styleObj.ttTheme || 'dark', ['dark', 'light', 'glass', 'minimal'], v => { styleObj.ttTheme = v; onUpdate(); }),
+    makeSelectField('Tooltip Font', styleObj.ttFont || 'sans', ['sans', 'mono', 'serif'], v => { styleObj.ttFont = v; onUpdate(); }),
+    makeRangeField('Text Size (px)', styleObj.ttFontSize ?? 12, 9, 20, 0.5, v => { styleObj.ttFontSize = v; onUpdate(); }),
+    makeRangeField('Box Max Width (px)', styleObj.ttBoxWidth ?? 230, 120, 380, 10, v => { styleObj.ttBoxWidth = v; onUpdate(); }),
+    makeRangeField('Box Padding (px)', styleObj.ttPadding ?? 8, 3, 18, 1, v => { styleObj.ttPadding = v; onUpdate(); }),
+    makeRangeField('Corner Radius (px)', styleObj.ttRadius ?? 10, 0, 20, 1, v => { styleObj.ttRadius = v; onUpdate(); })
+  );
   return grp;
 }
 
@@ -741,22 +810,26 @@ function openStyleEditor(kind, id) {
   styleControlsEl.innerHTML = '';
 
   if (kind === 'basemap') {
-    document.getElementById('style-title').textContent = 'Edit Base Map Style';
-    const cur = workingConfig.styles.basemap || {
+    document.getElementById('style-title').textContent = 'Edit Base Map & Lens';
+    const cur = {
       opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.75,
       brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.08,
-      saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15
+      saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
+      lensSize: ATLAS_TUNING.lensRadiusPx * 2,
+      edgeScale: 1.0,
+      ...(workingConfig.styles.basemap || {})
     };
     const update = () => {
       workingConfig.styles.basemap = { ...cur }; hasUnsavedChanges = true;
-      document.documentElement.style.setProperty('--map-opacity', cur.opacity);
-      document.documentElement.style.setProperty('--map-brightness', cur.brightness);
-      document.documentElement.style.setProperty('--map-saturation', cur.saturation);
+      applyBasemapStyle(cur);
+      updateLens();
     };
     styleControlsEl.append(
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); })
+      makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
+      makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
+      makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
   } else if (kind === 'lens' || kind === 'fnftp') {
     const key = kind === 'fnftp' ? 'fnftp' : id;
@@ -775,12 +848,20 @@ function openStyleEditor(kind, id) {
       const fillGrp = makeGroup('Polygon Fill');
       fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
       const lineGrp = makeGroup('Line & Outline');
-      lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 1, 12, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
+      lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Line Thickness (px)', s.lineWidth, 1, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
       styleControlsEl.append(fillGrp, lineGrp);
     }
 
-    const ptGrp = makeGroup('Point Style');
+    const ptGrp = makeGroup('Point Style & Size');
     ptGrp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
+    if (key === 'fnftp') {
+      ptGrp.append(
+        makeRangeField('Dot Size (px)', s.dotSize ?? 14, 6, 30, 1, v => { s.dotSize = v; update(); }),
+        makeRangeField('Dot Opacity', s.pointOpacity ?? 0.95, 0.2, 1, 0.05, v => { s.pointOpacity = v; update(); })
+      );
+    } else {
+      ptGrp.append(makeRangeField('Marker Size Scale', s.pointScale ?? 1.0, 0.4, 2.0, 0.05, v => { s.pointScale = v; update(); }));
+    }
     styleControlsEl.append(ptGrp, buildLabelTooltipControls(s, propKeys, update));
   } else if (kind === 'geo') {
     const info = layerMetaMap.get(id);
@@ -800,8 +881,8 @@ function openStyleEditor(kind, id) {
       styleControlsEl.append(grp);
     }
     if (info.geom.point) {
-      const grp = makeGroup('Point Style');
-      grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 18, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
+      const grp = makeGroup('Point Style & Size');
+      grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
       styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update));
     }
   }
@@ -961,11 +1042,6 @@ function setLensMode(mode) {
   document.getElementById('orb-networks').classList.toggle('active', state.lensMode === 'networks');
   document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
   document.getElementById('orb-fnftp').classList.toggle('active', state.lensMode === 'fnftp');
-
-  const banner = document.getElementById('spec-banner');
-  const banners = { studio: 'STUDIO LENS (SPECULATIVE)', networks: 'NETWORKS LENS', fnftp: 'FNFTP · PULSATING FIELD NODES' };
-  if (banners[state.lensMode]) { banner.textContent = banners[state.lensMode]; banner.style.display = 'block'; }
-  else banner.style.display = 'none';
 
   renderLensFeatures();
   renderFnftpPoints();

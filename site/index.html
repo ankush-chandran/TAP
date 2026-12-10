@@ -24,6 +24,7 @@
       --place-scale-default: 0.75;
       --place-scale-hover: 1.0;
       --zoom-scale: 1;
+      --tt-zoom-scale: 1;
 
       --fnftp-bg: #fecaca;
       --fnftp-active: #f87171;
@@ -114,13 +115,8 @@
     #btn-north:hover { border-color: #0f172a; transform: scale(1.06); }
     #north-needle { width: 18px; height: 18px; transition: transform 0.08s linear; }
 
-    #spec-banner {
-      display: none; position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
-      z-index: 20; background: #0f172a; color: #fff; padding: 5px 14px;
-      border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
-    }
     #toast {
-      position: fixed; top: 62px; left: 50%; transform: translateX(-50%) translateY(-8px);
+      position: fixed; top: 24px; left: 50%; transform: translateX(-50%) translateY(-8px);
       z-index: 60; padding: 7px 16px; border-radius: 999px;
       background: rgba(15,23,42,0.94); color: #fff; font-size: 12px; font-weight: 600;
       opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
@@ -150,7 +146,7 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Lens SVG Overlay (clipped strictly to the lens circle) */
+    /* Lens SVG Overlay */
     #lens-svg { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 16; pointer-events: none; }
     .lens-poly { pointer-events: painted; cursor: pointer; transition: fill-opacity 0.16s ease, stroke-width 0.16s ease; }
     .lens-poly:hover { fill-opacity: 0.5 !important; stroke-width: 3.5px !important; }
@@ -164,11 +160,24 @@
     .lens-line-group:hover .lens-line-casing { stroke-opacity: 0.92; stroke-width: calc(var(--line-w, 4px) + 5px); }
     .lens-line-group:hover .lens-line-main { stroke-width: calc(var(--line-w, 4px) + 2px); stroke-opacity: 1 !important; }
 
-    /* Zoom-Scaled Point Markers (Ring scales with zoom; text card stays crisp & readable) */
+    /* Shared Customizable Tooltip & Card Themes (Zoom-Scaled Gently) */
+    .tt-box {
+      font-size: calc(var(--tt-size, 12px) * var(--tt-zoom-scale));
+      max-width: calc(var(--tt-width, 230px) * var(--tt-zoom-scale));
+      padding: calc(var(--tt-pad, 8px) * var(--tt-zoom-scale)) calc((var(--tt-pad, 8px) + 3px) * var(--tt-zoom-scale));
+      border-radius: var(--tt-radius, 10px);
+      font-family: var(--tt-font, 'Inter', system-ui, sans-serif);
+      line-height: 1.4;
+    }
+    .tt-theme-dark    { background: rgba(15,23,42,0.95); color: #f8fafc; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(15,23,42,0.25); }
+    .tt-theme-light   { background: rgba(255,255,255,0.97); color: #0f172a; border: 1px solid rgba(15,23,42,0.16); box-shadow: 0 8px 24px rgba(15,23,42,0.12); }
+    .tt-theme-glass   { background: rgba(255,255,255,0.74); color: #0f172a; backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 8px 24px rgba(15,23,42,0.1); }
+    .tt-theme-minimal { background: #ffffff; color: #0f172a; border: 1.2px solid #0f172a; box-shadow: none; }
+
+    /* Zoom-Scaled Point Markers (Ring scales with zoom * custom size; card respects gentle zoom scale) */
     #lens-points-overlay, #fnftp-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
     .place-node {
-      position: absolute;
-      transform: translate(-50%, -50%);
+      position: absolute; transform: translate(-50%, -50%);
       opacity: 0; pointer-events: none; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
       transition: opacity 0.16s ease-out;
@@ -179,36 +188,36 @@
       width: 50px; height: 50px; border-radius: 50%; border: 2.5px solid var(--p-color, #0f172a);
       background: rgba(255,255,255,0.92); backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(15,23,42,0.16);
-      transform: scale(calc(var(--place-scale-default) * var(--zoom-scale)));
+      transform: scale(calc(var(--place-scale-default) * var(--zoom-scale) * var(--pt-scale, 1)));
       transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s;
     }
     .place-node.revealed:hover .place-ring {
-      transform: scale(calc(var(--place-scale-hover) * var(--zoom-scale)));
+      transform: scale(calc(var(--place-scale-hover) * var(--zoom-scale) * var(--pt-scale, 1)));
       background: var(--p-color);
     }
     .place-node.is-active .place-ring { background: var(--p-color); }
     .place-core { width: 13px; height: 13px; border-radius: 50%; background: var(--p-color, #0f172a); }
     .place-node:hover .place-core, .place-node.is-active .place-core { background: #fff; }
     .place-card {
-      margin-top: 4px; padding: 4px 10px; border-radius: 9px; background: rgba(15,23,42,0.92); color: #fff;
-      font-size: 11px; font-weight: 600; white-space: nowrap; text-align: center;
+      margin-top: 5px; font-weight: 600; white-space: nowrap; text-align: center;
     }
-    .place-card small { display: block; font-size: 10px; font-weight: 400; color: #cbd5e1; margin-top: 1px; }
+    .place-card small { display: block; font-size: 0.85em; font-weight: 400; opacity: 0.78; margin-top: 1px; }
 
-    /* FNFTP Gently Pulsating Points (Dot scales with zoom; tooltip text stays full-size) */
+    /* FNFTP Gently Pulsating Points (Staggered Random Pulses + Custom Dot Size) */
     @keyframes fnftpPulse {
       0%   { transform: scale(1); opacity: 0.72; }
       70%  { transform: scale(2.4); opacity: 0; }
       100% { transform: scale(2.4); opacity: 0; }
     }
     .fnftp-node {
-      position: absolute;
-      transform: translate(-50%, -50%);
+      position: absolute; transform: translate(-50%, -50%);
       pointer-events: auto; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
     }
     .fnftp-dot {
-      position: relative; width: 14px; height: 14px; border-radius: 50%;
+      position: relative;
+      width: var(--dot-size, 14px); height: var(--dot-size, 14px);
+      border-radius: 50%; opacity: var(--dot-opacity, 0.95);
       background: var(--fnftp-c, var(--fnftp-dot));
       border: 2px solid #fff; box-shadow: 0 2px 8px rgba(248,113,113,0.45);
       transform: scale(var(--zoom-scale));
@@ -218,31 +227,20 @@
       background: var(--fnftp-c, var(--fnftp-dot));
       animation: fnftpPulse var(--pulse-dur, 2.4s) ease-out var(--pulse-delay, 0s) infinite;
     }
-    .fnftp-card {
-      display: none; margin-top: 7px; padding: 7px 11px; border-radius: 10px;
-      background: rgba(15,23,42,0.95); color: #fff; font-size: 12px;
-      min-width: 140px; max-width: 240px; text-align: left; line-height: 1.4;
-      box-shadow: 0 6px 18px rgba(15,23,42,0.24);
-    }
+    .fnftp-card { display: none; margin-top: 7px; min-width: 130px; text-align: left; }
     .fnftp-node.lensed .fnftp-card { display: block; }
-    .fnftp-card .fn-title { font-weight: 700; color: #fecaca; margin-bottom: 2px; }
-    .fnftp-card .fn-attr { font-size: 11px; color: #e2e8f0; }
+    .fnftp-card .fn-title { font-weight: 700; margin-bottom: 2px; }
+    .fnftp-card .fn-attr { font-size: 0.9em; opacity: 0.9; }
 
-    /* Neat Attribute Tooltip (full-size regardless of map zoom) */
-    #attr-tooltip {
-      display: none; position: fixed; z-index: 45; pointer-events: none;
-      background: rgba(15,23,42,0.95); color: #f8fafc; padding: 8px 12px;
-      border-radius: 10px; font-size: 12px; max-width: 260px; line-height: 1.45;
-      box-shadow: 0 8px 24px rgba(15,23,42,0.24);
-    }
+    /* Hover Attribute Tooltip */
+    #attr-tooltip { display: none; position: fixed; z-index: 45; pointer-events: none; }
     #attr-tooltip .tt-row { margin-bottom: 2px; }
-    #attr-tooltip .tt-key { color: #94a3b8; font-weight: 600; margin-right: 4px; text-transform: capitalize; }
+    #attr-tooltip .tt-key { opacity: 0.65; font-weight: 600; margin-right: 4px; text-transform: capitalize; }
 
     /* Bottom Distributed Circular Controls */
     #bottom-dock {
       position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
-      z-index: 25; display: flex; align-items: flex-end; gap: 18px;
-      transition: all 0.22s ease;
+      z-index: 25; display: flex; align-items: flex-end; gap: 18px; transition: all 0.22s ease;
     }
     .orb-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
     .edit-only-orb { display: none; }
@@ -259,14 +257,8 @@
     .orb.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     .orb.coming-soon { opacity: 0.55; }
 
-    /* Pastel Red FNFTP Button */
-    #orb-fnftp {
-      background: var(--fnftp-bg); border-color: #f87171; color: #7f1d1d;
-    }
-    #orb-fnftp.active {
-      background: var(--fnftp-active); border-color: #dc2626; color: #fff;
-      box-shadow: 0 6px 20px rgba(248,113,113,0.45);
-    }
+    #orb-fnftp { background: var(--fnftp-bg); border-color: #f87171; color: #7f1d1d; }
+    #orb-fnftp.active { background: var(--fnftp-active); border-color: #dc2626; color: #fff; box-shadow: 0 6px 20px rgba(248,113,113,0.45); }
 
     .orb-label {
       margin-top: 6px; font-size: 10px; font-weight: 600; color: #334155;
@@ -289,7 +281,6 @@
     .sub-orb.on { background: #0f172a; color: #fff; border-color: #0f172a; }
     .sub-orb.coming-soon { opacity: 0.65; }
 
-    /* Small Top-Right Edit Badge */
     .edit-badge {
       display: none; position: absolute; top: -6px; right: -6px; z-index: 5;
       width: 19px; height: 19px; border-radius: 50%;
@@ -303,7 +294,7 @@
     /* Popover Panels */
     .popover {
       display: none; position: absolute; bottom: 102px; left: 50%; transform: translateX(-50%);
-      z-index: 32; width: 340px; max-height: 70vh; overflow-y: auto;
+      z-index: 32; width: 345px; max-height: 70vh; overflow-y: auto;
       background: rgba(255,255,255,0.97); backdrop-filter: blur(12px);
       border: 1px solid rgba(15,23,42,0.12); border-radius: 14px; padding: 16px;
       box-shadow: 0 14px 36px rgba(15,23,42,0.18); font-size: 12px;
@@ -318,7 +309,7 @@
     .field input[type="range"] { padding: 0; }
     .field input[type="checkbox"] { width: auto; }
     .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 4px 0; cursor: pointer; }
-    .attr-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .attr-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; margin-bottom: 8px; }
     .attr-pill {
       display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
       background: #f1f5f9; border-radius: 999px; font-size: 10px; cursor: pointer;
@@ -347,7 +338,6 @@
     }
     .popup-del { margin-top: 6px; background: #dc2626; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: 600; cursor: pointer; }
 
-    /* Save Confirmation Modal */
     #save-modal-bg {
       display: none; position: fixed; inset: 0; z-index: 50;
       background: rgba(15,23,42,0.45); backdrop-filter: blur(4px);
@@ -368,8 +358,7 @@
   <div id="fnftp-overlay"></div>
   <div id="lens-points-overlay"></div>
   <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
-  <div id="spec-banner"></div>
-  <div id="attr-tooltip"></div>
+  <div id="attr-tooltip" class="tt-box tt-theme-dark"></div>
   <div id="toast">Coming Soon!</div>
 
   <!-- Top-Left Brand + Integrated Vertical Time Slider -->
@@ -408,7 +397,7 @@
     </svg>
   </button>
 
-  <!-- Popover: Live Style, Label & Tooltip Editor -->
+  <!-- Popover: Live Style, Size, Label & Tooltip Editor -->
   <div id="pop-style" class="popover">
     <h3><span id="style-title">Edit Style</span> <button class="close-x" data-close>✕</button></h3>
     <div id="style-controls"></div>
@@ -452,7 +441,7 @@
   <div id="save-modal-bg">
     <div id="save-modal">
       <h3>Save Your Style &amp; Extent Changes?</h3>
-      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, labels, tooltips, and starting extent in this browser. Optionally publish straight to GitHub for everyone.</p>
+      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, sizes, tooltips, and starting extent in this browser. Optionally publish straight to GitHub for everyone.</p>
       <div class="field"><label>Optional GitHub Token (stored only in your browser)</label><input id="gh-token" type="password" placeholder="github_pat_... (optional)" /></div>
       <button id="btn-save-browser" class="action-btn">Save Changes Now</button>
       <button id="btn-save-github" class="action-btn" style="background:#16a34a;">Save &amp; Publish to GitHub Repo</button>
@@ -470,7 +459,7 @@
       </div>
       <button id="orb-baseline" class="orb active" title="Toggle Baseline Layers">
         ▤
-        <span class="edit-badge" data-edit-kind="basemap" data-edit-id="basemap" title="Edit Base Map Style">✎</span>
+        <span class="edit-badge" data-edit-kind="basemap" data-edit-id="basemap" title="Edit Base Map & Lens Size">✎</span>
       </button>
       <span class="orb-label">Baseline</span>
     </div>
@@ -478,7 +467,7 @@
     <div class="orb-wrap">
       <button id="orb-place" class="orb" title="Activate Place Discovery Lens">
         ◈
-        <span class="edit-badge" data-edit-kind="lens" data-edit-id="place" title="Edit Place Style & Labels">✎</span>
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="place" title="Edit Place Size, Style & Tooltips">✎</span>
       </button>
       <span class="orb-label">Place</span>
     </div>
@@ -497,7 +486,7 @@
     <div class="orb-wrap">
       <button id="orb-networks" class="orb" title="Activate Networks Discovery Lens">
         ☍
-        <span class="edit-badge" data-edit-kind="lens" data-edit-id="networks" title="Edit Networks Style & Labels">✎</span>
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="networks" title="Edit Networks Size, Style & Tooltips">✎</span>
       </button>
       <span class="orb-label">Networks</span>
     </div>
@@ -505,7 +494,7 @@
     <div class="orb-wrap">
       <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">
         ◧
-        <span class="edit-badge" data-edit-kind="lens" data-edit-id="studio" title="Edit Studio Style & Labels">✎</span>
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="studio" title="Edit Studio Size, Style & Tooltips">✎</span>
       </button>
       <span class="orb-label">Studio</span>
     </div>
@@ -523,12 +512,11 @@
     <div class="orb-wrap">
       <button id="orb-fnftp" class="orb" title="Toggle FNFTP Pulsating Points & Lens">
         ●
-        <span class="edit-badge" data-edit-kind="fnftp" data-edit-id="fnftp" title="Edit FNFTP Style & Attributes">✎</span>
+        <span class="edit-badge" data-edit-kind="fnftp" data-edit-id="fnftp" title="Edit FNFTP Size, Style & Tooltips">✎</span>
       </button>
       <span class="orb-label">FNFTP</span>
     </div>
 
-    <!-- Edit-Mode-Only Buttons -->
     <div class="orb-wrap edit-only-orb">
       <button id="orb-anno" class="orb" title="Annotate Map & Scenes">✎</button>
       <span class="orb-label">Annotate</span>
