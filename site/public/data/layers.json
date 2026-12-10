@@ -22,5 +22,17 @@
     "as_of": "2026-12-10",
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot"
+  },
+  {
+    "id": "fnftp-fnftp-geojson",
+    "title": "FNFTP",
+    "namespace": "fnftp",
+    "format": "geojson",
+    "url": "./data/fnftp/FNFTP.geojson",
+    "color": "#f87171",
+    "source": "Atlas Repo (fnftp)",
+    "as_of": "2026-12-10",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot"
   }
 ]
