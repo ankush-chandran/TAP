@@ -16,7 +16,7 @@ const ensureDir = d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: tru
 
 function isGeoFile(name) {
   const l = name.toLowerCase();
-  if (l === 'layers.json' || l === 'annotations.json' || l.endsWith('.meta.json')) return false;
+  if (l === 'layers.json' || l === 'annotations.json' || l === 'site-config.json' || l.endsWith('.meta.json')) return false;
   return l.endsWith('.geojson') || l.endsWith('.json');
 }
 
