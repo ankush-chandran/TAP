@@ -7,10 +7,12 @@ const publicDataDir = path.resolve(siteDir, 'public', 'data');
 
 const NAMESPACES = {
   baseline:  { tier: 'snapshot',    color: '#2563eb' },
+  places:    { tier: 'snapshot',    color: '#f43f5e' },
   networks:  { tier: 'snapshot',    color: '#6366f1' },
-  scenarios: { tier: 'speculative', color: '#9333ea' },
+  scenarios: { tier: 'speculative', color: '#0d9488' },
+  fnftp:     { tier: 'snapshot',    color: '#f87171' },
   live:      { tier: 'live',        color: '#16a34a' },
-  projects:  { tier: 'snapshot',    color: '#0d9488' }
+  projects:  { tier: 'snapshot',    color: '#0284c7' }
 };
 
 const ensureDir = d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); };
@@ -37,10 +39,14 @@ ensureDir(publicDataDir);
 const annoPath = path.join(publicDataDir, 'annotations.json');
 if (!fs.existsSync(annoPath)) fs.writeFileSync(annoPath, '[]\n');
 
+// Mirror each root data/<namespace>/ into site/public/data/<namespace>/ (also cleans deleted files)
 for (const ns of Object.keys(NAMESPACES)) {
   const srcDir = path.join(rootDataDir, ns);
   const dstDir = path.join(publicDataDir, ns);
   if (!fs.existsSync(srcDir)) continue;
+  if (fs.existsSync(dstDir)) fs.rmSync(dstDir, { recursive: true, force: true });
+  ensureDir(dstDir);
+
   for (const file of walkGeoFiles(srcDir, srcDir)) {
     const dst = path.join(dstDir, file.rel);
     ensureDir(path.dirname(dst));

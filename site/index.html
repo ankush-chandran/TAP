@@ -23,6 +23,11 @@
 
       --place-scale-default: 0.75;
       --place-scale-hover: 1.0;
+      --zoom-scale: 1;
+
+      --fnftp-bg: #fecaca;
+      --fnftp-active: #f87171;
+      --fnftp-dot: #f87171;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; }
@@ -114,19 +119,15 @@
       z-index: 20; background: #0f172a; color: #fff; padding: 5px 14px;
       border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
     }
-
-    /* "Coming Soon!" Toast */
     #toast {
       position: fixed; top: 62px; left: 50%; transform: translateX(-50%) translateY(-8px);
       z-index: 60; padding: 7px 16px; border-radius: 999px;
       background: rgba(15,23,42,0.94); color: #fff; font-size: 12px; font-weight: 600;
-      letter-spacing: 0.04em; opacity: 0; pointer-events: none;
-      box-shadow: 0 8px 24px rgba(15,23,42,0.22);
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    /* Shared Circular Discovery Lens (Place, Studio, Networks) */
+    /* Shared Circular Discovery Lens */
     #place-lens {
       display: none; position: fixed; z-index: 15; pointer-events: none;
       width: var(--lens-size); height: var(--lens-size); border-radius: 50%;
@@ -149,11 +150,8 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Lens SVG Overlay for Studio & Networks (clipped strictly to the lens circle) */
-    #lens-svg {
-      display: none; position: fixed; inset: 0; width: 100vw; height: 100vh;
-      z-index: 16; pointer-events: none;
-    }
+    /* Lens SVG Overlay (clipped strictly to the lens circle) */
+    #lens-svg { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 16; pointer-events: none; }
     .lens-poly { pointer-events: painted; cursor: pointer; transition: fill-opacity 0.16s ease, stroke-width 0.16s ease; }
     .lens-poly:hover { fill-opacity: 0.5 !important; stroke-width: 3.5px !important; }
     .lens-line-group { cursor: pointer; }
@@ -166,34 +164,83 @@
     .lens-line-group:hover .lens-line-casing { stroke-opacity: 0.92; stroke-width: calc(var(--line-w, 4px) + 5px); }
     .lens-line-group:hover .lens-line-main { stroke-width: calc(var(--line-w, 4px) + 2px); stroke-opacity: 1 !important; }
 
-    /* Point Markers (Place, Studio, Networks): 75% default, 100% on hover */
-    #place-overlay, #lens-points-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
+    /* Zoom-Scaled Point Markers (Place, Studio, Networks) */
+    #lens-points-overlay, #fnftp-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
     .place-node {
-      position: absolute; transform: translate(-50%, -50%) scale(0.01);
+      position: absolute;
+      transform: translate(-50%, -50%) scale(0.01);
       opacity: 0; pointer-events: none; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
       transition: opacity 0.16s ease-out, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .place-node.revealed { pointer-events: auto; opacity: 0.92; transform: translate(-50%, -50%) scale(var(--place-scale-default)); }
-    .place-node.revealed:hover { opacity: 1; transform: translate(-50%, -50%) scale(var(--place-scale-hover)); z-index: 19; }
+    .place-node.revealed {
+      pointer-events: auto; opacity: 0.92;
+      transform: translate(-50%, -50%) scale(calc(var(--place-scale-default) * var(--zoom-scale)));
+    }
+    .place-node.revealed:hover {
+      opacity: 1; z-index: 19;
+      transform: translate(-50%, -50%) scale(calc(var(--place-scale-hover) * var(--zoom-scale)));
+    }
     .place-ring {
-      width: 56px; height: 56px; border-radius: 50%; border: 2.5px solid var(--p-color, #0f172a);
-      background: rgba(255,255,255,0.9); backdrop-filter: blur(6px);
-      display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(15,23,42,0.18);
+      width: 50px; height: 50px; border-radius: 50%; border: 2.5px solid var(--p-color, #0f172a);
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(15,23,42,0.16);
     }
     .place-node:hover .place-ring, .place-node.is-active .place-ring { background: var(--p-color); }
-    .place-core { width: 15px; height: 15px; border-radius: 50%; background: var(--p-color, #0f172a); }
+    .place-core { width: 13px; height: 13px; border-radius: 50%; background: var(--p-color, #0f172a); }
     .place-node:hover .place-core, .place-node.is-active .place-core { background: #fff; }
     .place-card {
-      margin-top: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(15,23,42,0.92); color: #fff;
+      margin-top: 5px; padding: 3px 9px; border-radius: 9px; background: rgba(15,23,42,0.92); color: #fff;
       font-size: 11px; font-weight: 600; white-space: nowrap; text-align: center;
     }
     .place-card small { display: block; font-size: 9px; font-weight: 400; color: #cbd5e1; margin-top: 1px; }
 
-    /* Bottom Distributed Circular Controls (auto-centers when Add Data appears in Edit Mode) */
+    /* FNFTP Gently Pulsating Points (visible across map when FNFTP is ON, lens reveals attributes) */
+    @keyframes fnftpPulse {
+      0%   { transform: scale(1); opacity: 0.72; }
+      70%  { transform: scale(2.4); opacity: 0; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+    .fnftp-node {
+      position: absolute;
+      transform: translate(-50%, -50%) scale(var(--zoom-scale));
+      pointer-events: auto; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    .fnftp-dot {
+      position: relative; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--fnftp-c, var(--fnftp-dot));
+      border: 2px solid #fff; box-shadow: 0 2px 8px rgba(248,113,113,0.45);
+    }
+    .fnftp-dot::after {
+      content: ''; position: absolute; inset: -3px; border-radius: 50%;
+      background: var(--fnftp-c, var(--fnftp-dot));
+      animation: fnftpPulse 2.4s ease-out infinite;
+    }
+    .fnftp-card {
+      display: none; margin-top: 7px; padding: 6px 10px; border-radius: 10px;
+      background: rgba(15,23,42,0.94); color: #fff; font-size: 11px;
+      max-width: 220px; text-align: left; line-height: 1.35;
+      box-shadow: 0 6px 18px rgba(15,23,42,0.22);
+    }
+    .fnftp-node.lensed .fnftp-card { display: block; }
+    .fnftp-card .fn-title { font-weight: 700; color: #fecaca; margin-bottom: 2px; }
+    .fnftp-card .fn-attr { font-size: 10px; color: #e2e8f0; }
+
+    /* Neat Attribute Tooltip (shared for Baseline, Place, Networks, Studio) */
+    #attr-tooltip {
+      display: none; position: fixed; z-index: 45; pointer-events: none;
+      background: rgba(15,23,42,0.95); color: #f8fafc; padding: 8px 12px;
+      border-radius: 10px; font-size: 11px; max-width: 250px; line-height: 1.4;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.24);
+    }
+    #attr-tooltip .tt-row { margin-bottom: 2px; }
+    #attr-tooltip .tt-key { color: #94a3b8; font-weight: 600; margin-right: 4px; text-transform: capitalize; }
+
+    /* Bottom Distributed Circular Controls */
     #bottom-dock {
       position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
-      z-index: 25; display: flex; align-items: flex-end; gap: 20px;
+      z-index: 25; display: flex; align-items: flex-end; gap: 18px;
       transition: all 0.22s ease;
     }
     .orb-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
@@ -210,6 +257,16 @@
     .orb:hover { transform: translateY(-3px) scale(1.05); }
     .orb.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     .orb.coming-soon { opacity: 0.55; }
+
+    /* Pastel Red FNFTP Button */
+    #orb-fnftp {
+      background: var(--fnftp-bg); border-color: #f87171; color: #7f1d1d;
+    }
+    #orb-fnftp.active {
+      background: var(--fnftp-active); border-color: #dc2626; color: #fff;
+      box-shadow: 0 6px 20px rgba(248,113,113,0.45);
+    }
+
     .orb-label {
       margin-top: 6px; font-size: 10px; font-weight: 600; color: #334155;
       background: rgba(255,255,255,0.84); padding: 2px 8px; border-radius: 999px; white-space: nowrap; pointer-events: none;
@@ -231,7 +288,7 @@
     .sub-orb.on { background: #0f172a; color: #fff; border-color: #0f172a; }
     .sub-orb.coming-soon { opacity: 0.65; }
 
-    /* Small Top-Right Edit Badge on Buttons & Sub-Buttons */
+    /* Small Top-Right Edit Badge */
     .edit-badge {
       display: none; position: absolute; top: -6px; right: -6px; z-index: 5;
       width: 19px; height: 19px; border-radius: 50%;
@@ -245,7 +302,7 @@
     /* Popover Panels */
     .popover {
       display: none; position: absolute; bottom: 102px; left: 50%; transform: translateX(-50%);
-      z-index: 32; width: 335px; max-height: 70vh; overflow-y: auto;
+      z-index: 32; width: 340px; max-height: 70vh; overflow-y: auto;
       background: rgba(255,255,255,0.97); backdrop-filter: blur(12px);
       border: 1px solid rgba(15,23,42,0.12); border-radius: 14px; padding: 16px;
       box-shadow: 0 14px 36px rgba(15,23,42,0.18); font-size: 12px;
@@ -254,10 +311,17 @@
     .popover h3 { font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .close-x { background: none; border: none; font-size: 16px; cursor: pointer; color: #64748b; }
     .field { margin-bottom: 9px; }
-    .field label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 3px; }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 3px; }
     .field input, .field select, .field textarea { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
     .field input[type="color"] { padding: 2px; height: 32px; cursor: pointer; }
     .field input[type="range"] { padding: 0; }
+    .field input[type="checkbox"] { width: auto; }
+    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 4px 0; cursor: pointer; }
+    .attr-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .attr-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
+      background: #f1f5f9; border-radius: 999px; font-size: 10px; cursor: pointer;
+    }
     .style-group { border-top: 1px solid #e2e8f0; padding-top: 9px; margin-top: 9px; }
     .style-group-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 7px; }
     .action-btn {
@@ -300,10 +364,11 @@
 <body>
   <div id="map"></div>
   <svg id="lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="fnftp-overlay"></div>
   <div id="lens-points-overlay"></div>
-  <div id="place-overlay"></div>
   <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
   <div id="spec-banner"></div>
+  <div id="attr-tooltip"></div>
   <div id="toast">Coming Soon!</div>
 
   <!-- Top-Left Brand + Integrated Vertical Time Slider -->
@@ -342,22 +407,19 @@
     </svg>
   </button>
 
-  <!-- Popover: Live Style Editor -->
+  <!-- Popover: Live Style, Label & Tooltip Editor -->
   <div id="pop-style" class="popover">
     <h3><span id="style-title">Edit Style</span> <button class="close-x" data-close>✕</button></h3>
     <div id="style-controls"></div>
   </div>
 
-  <!-- Popover: Repo Layers & Add Data (only accessible in Edit Mode) -->
+  <!-- Popover: Repo Layers & Add Data (Edit Mode only) -->
   <div id="pop-data" class="popover">
     <h3>Repo Layers &amp; Add Data <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:6px;">Drop <code>.geojson</code> (in <strong>EPSG:4326</strong>) into <code>data/baseline/</code>, <code>data/networks/</code>, or <code>data/scenarios/</code> and run <code>.\push</code>.</p>
+    <p style="color:#475569; margin-bottom:6px;">Drop <code>.geojson</code> (in <strong>EPSG:4326</strong>) into <code>data/baseline/</code>, <code>data/places/</code>, <code>data/networks/</code>, <code>data/scenarios/</code>, or <code>data/fnftp/</code> and run <code>.\push</code>.</p>
     <div id="repo-layer-list"><span style="color:#64748b;font-size:11px;">Checking repo layers...</span></div>
     <hr style="margin:10px 0; border:none; border-top:1px solid #e2e8f0;" />
-    <div class="field">
-      <label>Preview Local GeoJSON Instantly</label>
-      <input id="file-geojson" type="file" accept=".geojson,.json" />
-    </div>
+    <div class="field"><label>Preview Local GeoJSON Instantly</label><input id="file-geojson" type="file" accept=".geojson,.json" /></div>
     <div class="field"><label>Optional Sidecar Title</label><input id="d-title" placeholder="e.g. Station Footpath Survey" /></div>
     <div class="field"><label>Source / Author</label><input id="d-source" placeholder="e.g. Student Cohort 2026-A" /></div>
     <div class="field">
@@ -374,7 +436,7 @@
     <pre id="meta-out" class="code-out"></pre>
   </div>
 
-  <!-- Popover: Scene Annotations -->
+  <!-- Popover: Scene Annotations (Edit Mode only) -->
   <div id="pop-anno" class="popover">
     <h3>Scene Annotations <button class="close-x" data-close>✕</button></h3>
     <p style="color:#475569; margin-bottom:8px;">Drop pins on Mira Road, delete anytime, then copy JSON into <code>site/public/data/annotations.json</code> and run <code>.\push</code>.</p>
@@ -389,11 +451,8 @@
   <div id="save-modal-bg">
     <div id="save-modal">
       <h3>Save Your Style &amp; Extent Changes?</h3>
-      <p style="color:#475569; margin-bottom:10px;">Saving stores your custom styles and starting extent immediately in this browser. To publish live for all visitors directly from here, optionally paste a GitHub Token once.</p>
-      <div class="field">
-        <label>Optional GitHub Token (stays only in your browser)</label>
-        <input id="gh-token" type="password" placeholder="github_pat_... (optional)" />
-      </div>
+      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, labels, tooltips, and starting extent in this browser. Optionally publish straight to GitHub for everyone.</p>
+      <div class="field"><label>Optional GitHub Token (stored only in your browser)</label><input id="gh-token" type="password" placeholder="github_pat_... (optional)" /></div>
       <button id="btn-save-browser" class="action-btn">Save Changes Now</button>
       <button id="btn-save-github" class="action-btn" style="background:#16a34a;">Save &amp; Publish to GitHub Repo</button>
       <button id="btn-download-cfg" class="action-btn secondary">Download site-config.json (for .\push)</button>
@@ -402,9 +461,9 @@
     </div>
   </div>
 
-  <!-- Bottom Distributed Circular Controls -->
+  <!-- Bottom Distributed Circular Controls
+       Order: Baseline | Place, Vector, Networks, Studio, View | FNFTP | (Edit-only: Annotate, Add Data) -->
   <div id="bottom-dock">
-    <!-- 1. BASELINE -->
     <div class="orb-wrap">
       <div id="baseline-orbit" class="sub-orbit">
         <span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Loading...</span>
@@ -416,16 +475,14 @@
       <span class="orb-label">Baseline</span>
     </div>
 
-    <!-- 2. NETWORKS (Lens Discovery Mode) -->
     <div class="orb-wrap">
-      <button id="orb-networks" class="orb" title="Activate Networks Discovery Lens">
-        ☍
-        <span class="edit-badge" data-edit-kind="networks" data-edit-id="networks" title="Edit Networks Style">✎</span>
+      <button id="orb-place" class="orb" title="Activate Place Discovery Lens">
+        ◈
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="place" title="Edit Place Style & Labels">✎</span>
       </button>
-      <span class="orb-label">Networks</span>
+      <span class="orb-label">Place</span>
     </div>
 
-    <!-- 3. VECTOR (Disabled by default — shows "Coming Soon!") -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb coming-soon" data-vec-soon>Sound</button>
@@ -437,22 +494,22 @@
       <span class="orb-label">Vector</span>
     </div>
 
-    <!-- 4. PLACE (Lens Discovery Mode) -->
     <div class="orb-wrap">
-      <button id="orb-place" class="orb" title="Activate Place Discovery Lens">◈</button>
-      <span class="orb-label">Place</span>
+      <button id="orb-networks" class="orb" title="Activate Networks Discovery Lens">
+        ☍
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="networks" title="Edit Networks Style & Labels">✎</span>
+      </button>
+      <span class="orb-label">Networks</span>
     </div>
 
-    <!-- 5. STUDIO (Direct Lens Discovery Mode — no hover sub-buttons) -->
     <div class="orb-wrap">
       <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">
         ◧
-        <span class="edit-badge" data-edit-kind="studio" data-edit-id="studio" title="Edit Studio Style">✎</span>
+        <span class="edit-badge" data-edit-kind="lens" data-edit-id="studio" title="Edit Studio Style & Labels">✎</span>
       </button>
       <span class="orb-label">Studio</span>
     </div>
 
-    <!-- 6. VIEW (Ortho, Axo, Perspective only) -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb" data-view="ortho">Ortho</button>
@@ -463,13 +520,20 @@
       <span class="orb-label">View</span>
     </div>
 
-    <!-- 7. ANNOTATE -->
     <div class="orb-wrap">
+      <button id="orb-fnftp" class="orb" title="Toggle FNFTP Pulsating Points & Lens">
+        ●
+        <span class="edit-badge" data-edit-kind="fnftp" data-edit-id="fnftp" title="Edit FNFTP Style & Attributes">✎</span>
+      </button>
+      <span class="orb-label">FNFTP</span>
+    </div>
+
+    <!-- Edit-Mode-Only Buttons -->
+    <div class="orb-wrap edit-only-orb">
       <button id="orb-anno" class="orb" title="Annotate Map & Scenes">✎</button>
       <span class="orb-label">Annotate</span>
     </div>
 
-    <!-- 8. ADD DATA (Appears ONLY when Edit Mode is ON) -->
     <div class="orb-wrap edit-only-orb">
       <button id="orb-data" class="orb" title="Repo Layers & Add Data">＋</button>
       <span class="orb-label">Add Data</span>

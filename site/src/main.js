@@ -18,7 +18,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v1';
+const STORAGE_KEY = 'atlas_site_config_v2';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 // =========================================================
@@ -50,7 +50,7 @@ async function syncRepoConfig() {
 }
 
 // =========================================================
-// 2. MAP + ARCHITECTURAL SKETCH STYLE + NORTH BUTTON
+// 2. MAP + ARCHITECTURAL SKETCH STYLE + ZOOM SCALING
 // =========================================================
 const startCam = workingConfig.extent || ATLAS_TUNING.defaultExtent;
 const map = new maplibregl.Map({
@@ -69,45 +69,91 @@ map.on('rotate', syncNorthNeedle);
 map.on('load', syncNorthNeedle);
 document.getElementById('btn-north').addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
 
-const layerMetaMap = new Map();
-const baselineIds = [];
+// Smooth zoom-based scaling factor for HTML markers & SVG lines
+function getZoomScale() {
+  const z = map.getZoom();
+  // z=11 -> 0.28, z=13 -> 0.56, z=14.5 -> 0.85, z=16+ -> 1.05
+  return Math.max(0.22, Math.min(1.12, (z - 9.2) * 0.165));
+}
+function syncZoomScale() {
+  document.documentElement.style.setProperty('--zoom-scale', getZoomScale().toFixed(3));
+}
+map.on('zoom', syncZoomScale);
+map.on('load', syncZoomScale);
 
-function defaultLayerStyle(color = '#2563eb') {
+// =========================================================
+// 3. DATA COLLECTIONS & DEFAULT STYLES
+// =========================================================
+function defaultLayerStyle(color = '#2563eb', extra = {}) {
   return {
     fillColor: color, fillOpacity: 0.28,
     lineColor: color, lineWidth: 3.5, lineOpacity: 0.9, lineDash: 'solid',
-    pointColor: color, pointRadius: 5, pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5
+    pointColor: color, pointRadius: 5, pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
+    labelField: 'name',
+    showTooltip: true,
+    tooltipFields: ['name', 'description'],
+    ...extra
   };
 }
 
-// Default Studio & Networks collections (auto-appended with any files you drop in data/scenarios/ & data/networks/)
-const studioCollections = [
-  {
-    type: 'FeatureCollection',
-    features: [
-      { type: 'Feature', properties: { name: 'BlueAtlas Creek Basin', tag: 'Studio' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
-      { type: 'Feature', properties: { name: 'Renaturalisation Spine', tag: 'Studio' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
-      { type: 'Feature', properties: { name: 'HydroPulse Corridor', tag: 'Studio' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
-      { type: 'Feature', properties: { name: 'Studio Node — Shanti Park', tag: 'Studio' }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } }
-    ]
-  }
-];
+// Retained Dummy Place Markers (plus any GeoJSON dropped into data/places/)
+const PLACE_DUMMY_GEOJSON = {
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', properties: { name: 'Mira Road Station Spine', description: 'Axonometric View', _color: '#f43f5e', _viewType: 'axo', _cam: { center: [72.8568, 19.2813], zoom: 16.5, pitch: 58, bearing: -40 } }, geometry: { type: 'Point', coordinates: [72.8568, 19.2813] } },
+    { type: 'Feature', properties: { name: 'Kashimira Highway Node', description: 'Ortho Top View', _color: '#f59e0b', _viewType: 'ortho', _cam: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 } }, geometry: { type: 'Point', coordinates: [72.8765, 19.2805] } },
+    { type: 'Feature', properties: { name: 'Shanti Park Precinct', description: 'Perspective View', _color: '#8b5cf6', _viewType: 'perspective', _cam: { center: [72.8645, 19.2782], zoom: 16.8, pitch: 72, bearing: 20 } }, geometry: { type: 'Point', coordinates: [72.8645, 19.2782] } },
+    { type: 'Feature', properties: { name: 'Creek & Mangrove Edge', description: 'Axonometric View', _color: '#14b8a6', _viewType: 'axo', _cam: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 } }, geometry: { type: 'Point', coordinates: [72.8485, 19.2865] } }
+  ]
+};
 
-const networkCollections = [
-  {
-    type: 'FeatureCollection',
-    features: [
-      { type: 'Feature', properties: { name: 'Mira-Bhayandar Mobility Spine', tag: 'Network' }, geometry: { type: 'LineString', coordinates: [[72.8562, 19.2813], [72.8630, 19.2845], [72.8695, 19.2880], [72.8755, 19.2925]] } },
-      { type: 'Feature', properties: { name: 'Western Rail Corridor', tag: 'Network' }, geometry: { type: 'LineString', coordinates: [[72.8548, 19.2710], [72.8562, 19.2813], [72.8580, 19.2930]] } },
-      { type: 'Feature', properties: { name: 'Station Transit Hub', tag: 'Network' }, geometry: { type: 'Point', coordinates: [72.8562, 19.2813] } }
-    ]
-  }
-];
+// Studio Dummy Features + Multiple Point Markers with different camera views (plus any GeoJSON in data/scenarios/)
+const STUDIO_DUMMY_GEOJSON = {
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', properties: { name: 'BlueAtlas Creek Basin', description: 'Tidal edge restoration zone' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
+    { type: 'Feature', properties: { name: 'Renaturalisation Spine', description: 'Continuous shaded ecological corridor' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
+    { type: 'Feature', properties: { name: 'HydroPulse Corridor', description: 'Permeable stormwater channel' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
+    { type: 'Feature', properties: { name: 'BlueAtlas Tidal Basin', description: 'Ortho Plan Study', _color: '#0284c7', _viewType: 'ortho', _cam: { center: [72.8485, 19.2855], zoom: 16.0, pitch: 0, bearing: 0 } }, geometry: { type: 'Point', coordinates: [72.8485, 19.2855] } },
+    { type: 'Feature', properties: { name: 'Renaturalisation Micro-Forest', description: 'Axonometric Study', _color: '#16a34a', _viewType: 'axo', _cam: { center: [72.8615, 19.2795], zoom: 16.6, pitch: 58, bearing: -35 } }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } },
+    { type: 'Feature', properties: { name: 'HydroPulse Retention Park', description: 'Perspective Street View', _color: '#0d9488', _viewType: 'perspective', _cam: { center: [72.8685, 19.2862], zoom: 17.0, pitch: 74, bearing: 25 } }, geometry: { type: 'Point', coordinates: [72.8685, 19.2862] } },
+    { type: 'Feature', properties: { name: 'Station Civic Terrace', description: 'Low-Angle Perspective', _color: '#9333ea', _viewType: 'perspective', _cam: { center: [72.8572, 19.2818], zoom: 17.2, pitch: 76, bearing: -55 } }, geometry: { type: 'Point', coordinates: [72.8572, 19.2818] } },
+    { type: 'Feature', properties: { name: 'Mangrove Boardwalk Edge', description: 'High Axo Overview', _color: '#0ea5e9', _viewType: 'axo', _cam: { center: [72.8465, 19.2890], zoom: 15.8, pitch: 52, bearing: 15 } }, geometry: { type: 'Point', coordinates: [72.8465, 19.2890] } }
+  ]
+};
+
+// Networks has ZERO dummy markers — loads ONLY files from data/networks/
+const lensCollections = {
+  place: [PLACE_DUMMY_GEOJSON],
+  networks: [],
+  studio: [STUDIO_DUMMY_GEOJSON]
+};
+const fnftpCollections = [];
 
 const lensLayerStyles = {
-  studio: defaultLayerStyle('#0d9488'),
-  networks: defaultLayerStyle('#6366f1')
+  place:    defaultLayerStyle('#f43f5e', { showTooltip: false }),
+  networks: defaultLayerStyle('#6366f1', { showTooltip: true }),
+  studio:   defaultLayerStyle('#0d9488', { showTooltip: true }),
+  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'] })
 };
+
+const layerMetaMap = new Map();
+const baselineIds = [];
+
+// Extract unique property keys from one or more GeoJSON objects for the Label/Tooltip editor
+function collectPropertyKeys(collections) {
+  const keys = new Set(['name', 'description']);
+  const visit = obj => {
+    if (!obj) return;
+    if (Array.isArray(obj)) { obj.forEach(visit); return; }
+    if (obj.type === 'FeatureCollection') (obj.features || []).forEach(visit);
+    else if (obj.type === 'Feature' && obj.properties) {
+      Object.keys(obj.properties).forEach(k => { if (!k.startsWith('_')) keys.add(k); });
+    }
+  };
+  visit(collections);
+  return [...keys];
+}
 
 function detectGeometries(geojson) {
   const geom = { poly: false, line: false, point: false };
@@ -124,30 +170,66 @@ function detectGeometries(geojson) {
   return geom;
 }
 
+// =========================================================
+// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Optional Tooltip)
+// =========================================================
+const tooltipEl = document.getElementById('attr-tooltip');
+function showAttrTooltip(x, y, props, fields) {
+  const rows = (fields || [])
+    .filter(k => props && props[k] != null && String(props[k]).trim() !== '')
+    .map(k => `<div class="tt-row"><span class="tt-key">${k}:</span>${props[k]}</div>`)
+    .join('');
+  if (!rows) { tooltipEl.style.display = 'none'; return; }
+  tooltipEl.innerHTML = rows;
+  tooltipEl.style.display = 'block';
+  tooltipEl.style.left = `${x + 14}px`;
+  tooltipEl.style.top = `${y + 14}px`;
+}
+function hideAttrTooltip() { tooltipEl.style.display = 'none'; }
+
 function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible' } = {}) {
   const srcId = `src-${id}`;
   if (map.getSource(srcId)) return;
 
   const geom = detectGeometries(geojson);
-  const style = { ...defaultLayerStyle(baseColor), ...(workingConfig.styles[id] || {}) };
+  const propKeys = collectPropertyKeys([geojson]);
+  const style = { ...defaultLayerStyle(baseColor, { labelField: '', showTooltip: false }), ...(workingConfig.styles[id] || {}) };
   map.addSource(srcId, { type: 'geojson', data: geojson });
   const subLayerIds = [];
 
   if (geom.poly) {
     map.addLayer({ id: `${srcId}-fill`, type: 'fill', source: srcId, filter: ['==', '$type', 'Polygon'], layout: { visibility: initialVis }, paint: { 'fill-color': style.fillColor, 'fill-opacity': style.fillOpacity } });
-    map.addLayer({ id: `${srcId}-poly-outline`, type: 'line', source: srcId, filter: ['==', '$type', 'Polygon'], layout: { visibility: initialVis }, paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity } });
+    map.addLayer({ id: `${srcId}-poly-outline`, type: 'line', source: srcId, filter: ['==', '$type', 'Polygon'], layout: { visibility: initialVis }, paint: { 'line-color': style.lineColor, 'line-opacity': style.lineOpacity } });
     subLayerIds.push(`${srcId}-fill`, `${srcId}-poly-outline`);
   }
   if (geom.line) {
-    map.addLayer({ id: `${srcId}-line`, type: 'line', source: srcId, filter: ['==', '$type', 'LineString'], layout: { visibility: initialVis, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity } });
+    map.addLayer({ id: `${srcId}-line`, type: 'line', source: srcId, filter: ['==', '$type', 'LineString'], layout: { visibility: initialVis, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': style.lineColor, 'line-opacity': style.lineOpacity } });
     subLayerIds.push(`${srcId}-line`);
   }
   if (geom.point) {
-    map.addLayer({ id: `${srcId}-pt`, type: 'circle', source: srcId, filter: ['==', '$type', 'Point'], layout: { visibility: initialVis }, paint: { 'circle-radius': style.pointRadius, 'circle-color': style.pointColor, 'circle-opacity': style.pointOpacity, 'circle-stroke-color': style.pointStrokeColor, 'circle-stroke-width': style.pointStrokeWidth } });
-    subLayerIds.push(`${srcId}-pt`);
+    map.addLayer({ id: `${srcId}-pt`, type: 'circle', source: srcId, filter: ['==', '$type', 'Point'], layout: { visibility: initialVis }, paint: { 'circle-color': style.pointColor, 'circle-opacity': style.pointOpacity, 'circle-stroke-color': style.pointStrokeColor } });
+    map.addLayer({
+      id: `${srcId}-label`, type: 'symbol', source: srcId, filter: ['==', '$type', 'Point'],
+      layout: {
+        visibility: initialVis === 'visible' && style.labelField ? 'visible' : 'none',
+        'text-field': style.labelField ? ['get', style.labelField] : '',
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 8, 14, 11, 17, 13],
+        'text-offset': [0, 1.2], 'text-anchor': 'top'
+      },
+      paint: { 'text-color': '#0f172a', 'text-halo-color': '#f6f5f0', 'text-halo-width': 1.5 }
+    });
+    subLayerIds.push(`${srcId}-pt`, `${srcId}-label`);
+
+    // Hover tooltip ONLY when enabled in Edit Mode for this layer
+    map.on('mousemove', `${srcId}-pt`, e => {
+      const info = layerMetaMap.get(id);
+      if (!info?.style.showTooltip || !e.features?.[0]) { hideAttrTooltip(); return; }
+      showAttrTooltip(e.originalEvent.clientX, e.originalEvent.clientY, e.features[0].properties, info.style.tooltipFields);
+    });
+    map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
 
-  layerMetaMap.set(id, { id, title, srcId, geom, style, subLayerIds, visible: initialVis === 'visible' });
+  layerMetaMap.set(id, { id, title, srcId, geom, propKeys, style, subLayerIds, visible: initialVis === 'visible' });
   applyGeoLayerStyle(id, style);
 }
 
@@ -156,6 +238,14 @@ function applyGeoLayerStyle(id, s) {
   if (!info) return;
   info.style = s;
   const dash = s.lineDash === 'dashed' ? [4, 3] : s.lineDash === 'dotted' ? [1, 2] : [1, 0];
+  const lw = Number(s.lineWidth);
+  const pr = Number(s.pointRadius);
+  const sw = Number(s.pointStrokeWidth);
+
+  // Zoom-scaled expressions so zoomed-out views stay crisp & uncluttered
+  const zoomLineW = ['interpolate', ['linear'], ['zoom'], 10, Math.max(0.4, lw * 0.22), 13, Math.max(0.8, lw * 0.55), 15, lw, 17.5, lw * 1.45];
+  const zoomPtR   = ['interpolate', ['linear'], ['zoom'], 10, Math.max(1.2, pr * 0.25), 13, Math.max(2.2, pr * 0.55), 15, pr, 17.5, pr * 1.4];
+  const zoomSw    = ['interpolate', ['linear'], ['zoom'], 10, sw * 0.3, 15, sw];
 
   if (map.getLayer(`${info.srcId}-fill`)) {
     map.setPaintProperty(`${info.srcId}-fill`, 'fill-color', s.fillColor);
@@ -163,22 +253,27 @@ function applyGeoLayerStyle(id, s) {
   }
   if (map.getLayer(`${info.srcId}-poly-outline`)) {
     map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-color', s.lineColor);
-    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-width', Number(s.lineWidth));
+    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-width', zoomLineW);
     map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-opacity', Number(s.lineOpacity));
     map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-dasharray', dash);
   }
   if (map.getLayer(`${info.srcId}-line`)) {
     map.setPaintProperty(`${info.srcId}-line`, 'line-color', s.lineColor);
-    map.setPaintProperty(`${info.srcId}-line`, 'line-width', Number(s.lineWidth));
+    map.setPaintProperty(`${info.srcId}-line`, 'line-width', zoomLineW);
     map.setPaintProperty(`${info.srcId}-line`, 'line-opacity', Number(s.lineOpacity));
     map.setPaintProperty(`${info.srcId}-line`, 'line-dasharray', dash);
   }
   if (map.getLayer(`${info.srcId}-pt`)) {
     map.setPaintProperty(`${info.srcId}-pt`, 'circle-color', s.pointColor);
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-radius', Number(s.pointRadius));
+    map.setPaintProperty(`${info.srcId}-pt`, 'circle-radius', zoomPtR);
     map.setPaintProperty(`${info.srcId}-pt`, 'circle-opacity', Number(s.pointOpacity));
     map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-color', s.pointStrokeColor);
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-width', Number(s.pointStrokeWidth));
+    map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-width', zoomSw);
+  }
+  if (map.getLayer(`${info.srcId}-label`)) {
+    const showLbl = info.visible && Boolean(s.labelField);
+    map.setLayoutProperty(`${info.srcId}-label`, 'visibility', showLbl ? 'visible' : 'none');
+    if (s.labelField) map.setLayoutProperty(`${info.srcId}-label`, 'text-field', ['get', s.labelField]);
   }
 }
 
@@ -187,7 +282,12 @@ function setGeoLayerVisibility(id, visible) {
   if (!info) return;
   info.visible = visible;
   info.subLayerIds.forEach(lid => {
-    if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
+    if (!map.getLayer(lid)) return;
+    if (lid.endsWith('-label')) {
+      map.setLayoutProperty(lid, 'visibility', visible && info.style.labelField ? 'visible' : 'none');
+    } else {
+      map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
+    }
   });
 }
 
@@ -195,7 +295,7 @@ function applyAllSavedStyles() {
   layerMetaMap.forEach((info, id) => {
     if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] });
   });
-  ['studio', 'networks'].forEach(k => {
+  ['place', 'networks', 'studio', 'fnftp'].forEach(k => {
     if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] };
   });
   const bm = workingConfig.styles.basemap;
@@ -204,7 +304,8 @@ function applyAllSavedStyles() {
     if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
     if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   }
-  renderLensVectorFeatures();
+  renderLensFeatures();
+  renderFnftpPoints();
 }
 
 map.on('style.load', () => {
@@ -256,7 +357,7 @@ map.on('style.load', () => {
 });
 
 // =========================================================
-// 3. AUTO-LOAD REPO LAYERS (Baseline, Networks, Studio)
+// 5. AUTO-LOAD REPO LAYERS (Baseline, Places, Networks, Studio, FNFTP)
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -296,11 +397,11 @@ async function loadRepoLayers() {
           continue;
         }
 
-        if (item.namespace === 'scenarios') {
-          studioCollections.push(geojson);
-        } else if (item.namespace === 'networks') {
-          networkCollections.push(geojson);
-        } else {
+        if (item.namespace === 'places') lensCollections.place.push(geojson);
+        else if (item.namespace === 'networks') lensCollections.networks.push(geojson);
+        else if (item.namespace === 'scenarios') lensCollections.studio.push(geojson);
+        else if (item.namespace === 'fnftp') fnftpCollections.push(geojson);
+        else {
           addStyledGeoJson(item.id, item.title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
           baselineIds.push(item.id);
 
@@ -315,7 +416,7 @@ async function loadRepoLayers() {
           });
 
           const badge = document.createElement('span');
-          badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${item.title} style`;
+          badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${item.title}`;
           badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', item.id); });
           subBtn.appendChild(badge);
           baseOrbit.appendChild(subBtn);
@@ -338,29 +439,23 @@ async function loadRepoLayers() {
     if (!baselineIds.length) {
       baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Drop files in data/baseline/</span>';
     }
-    renderLensVectorFeatures();
+    renderLensFeatures();
+    renderFnftpPoints();
   } catch {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
   }
 }
 
 // =========================================================
-// 4. SHARED DISCOVERY LENS (Place, Studio, Networks)
+// 6. UNIFIED DISCOVERY LENS (Place, Networks, Studio) + FNFTP
 // =========================================================
-const PLACES = [
-  { id: 'place-station', name: 'Mira Road Station Spine', viewType: 'axo',         viewLabel: 'Axonometric View',  color: '#f43f5e', coords: [72.8568, 19.2813], camera: { center: [72.8568, 19.2813], zoom: 16.5, pitch: 58, bearing: -40 } },
-  { id: 'place-weh',     name: 'Kashimira Highway Node',  viewType: 'ortho',       viewLabel: 'Ortho Top View',    color: '#f59e0b', coords: [72.8765, 19.2805], camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 } },
-  { id: 'place-shanti',  name: 'Shanti Park Precinct',    viewType: 'perspective', viewLabel: 'Perspective View',  color: '#8b5cf6', coords: [72.8645, 19.2782], camera: { center: [72.8645, 19.2782], zoom: 16.8, pitch: 72, bearing: 20 } },
-  { id: 'place-creek',   name: 'Creek & Mangrove Edge',   viewType: 'axo',         viewLabel: 'Axonometric View',  color: '#14b8a6', coords: [72.8485, 19.2865], camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 } }
-];
-
 const getNowHour = () => { const d = new Date(); return Number((d.getHours() + d.getMinutes() / 60).toFixed(2)); };
 const formatHour = h => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h - Math.floor(h)) * 60) % 60).padStart(2, '0')}`;
 
 const state = {
   hour: 9.0, playing: false, viewMode: 'axo', showBaseline: true,
-  lensMode: null, // null | 'place' | 'studio' | 'networks'
-  activePlaceId: null,
+  lensMode: null, // null | 'place' | 'networks' | 'studio' | 'fnftp'
+  activePointKey: null,
   mouseX: -999, mouseY: -999
 };
 
@@ -374,26 +469,16 @@ function forwardWheelToMap(el) {
   }, { passive: false });
 }
 
-const placeOverlay = document.getElementById('place-overlay');
 const lensSvg = document.getElementById('lens-svg');
 const lensPointsOverlay = document.getElementById('lens-points-overlay');
+const fnftpOverlay = document.getElementById('fnftp-overlay');
 const lensEl = document.getElementById('place-lens');
 const lensHint = document.getElementById('lens-hint');
-const placeNodes = new Map();
-let lensPointEntries = [];
+
+let lensPointEntries = []; // { key, coords, el }
+let fnftpEntries = [];     // { coords, el }
 
 forwardWheelToMap(lensSvg);
-
-PLACES.forEach(p => {
-  const el = document.createElement('div');
-  el.className = 'place-node';
-  el.style.setProperty('--p-color', p.color);
-  el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${p.name}<small>${p.viewLabel}</small></div>`;
-  el.addEventListener('click', ev => { ev.stopPropagation(); state.activePlaceId = p.id; setViewMode(p.viewType, p.camera); updateLens(); });
-  forwardWheelToMap(el);
-  placeOverlay.appendChild(el);
-  placeNodes.set(p.id, el);
-});
 
 function ringToPath(ring) {
   return ring.map((c, idx) => {
@@ -402,13 +487,15 @@ function ringToPath(ring) {
   }).join(' ');
 }
 
-function renderLensVectorFeatures() {
+function renderLensFeatures() {
   lensSvg.innerHTML = '';
   lensPointsOverlay.innerHTML = '';
   lensPointEntries = [];
+  hideAttrTooltip();
 
-  if (state.lensMode !== 'studio' && state.lensMode !== 'networks') {
+  if (!['place', 'networks', 'studio'].includes(state.lensMode)) {
     lensSvg.style.display = 'none';
+    updateLens();
     return;
   }
 
@@ -416,9 +503,11 @@ function renderLensVectorFeatures() {
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const mode = state.lensMode;
   const style = lensLayerStyles[mode];
-  const collections = mode === 'studio' ? studioCollections : networkCollections;
-  const fallbackTag = mode === 'studio' ? 'Studio' : 'Network';
+  const collections = lensCollections[mode] || [];
+  const zScale = getZoomScale();
+  const scaledLineW = Math.max(0.8, Number(style.lineWidth) * zScale);
   const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
+  let idxCounter = 0;
 
   const processFeature = (feat) => {
     if (!feat) return;
@@ -426,7 +515,6 @@ function renderLensVectorFeatures() {
     const g = feat.type === 'Feature' ? feat.geometry : feat;
     const props = feat.properties || {};
     if (!g) return;
-    const label = props.name || props.title || fallbackTag;
 
     const drawPolygon = (rings) => {
       const p = document.createElementNS(SVG_NS, 'path');
@@ -435,7 +523,7 @@ function renderLensVectorFeatures() {
       p.setAttribute('fill', style.fillColor);
       p.setAttribute('fill-opacity', String(style.fillOpacity));
       p.setAttribute('stroke', style.lineColor);
-      p.setAttribute('stroke-width', String(style.lineWidth));
+      p.setAttribute('stroke-width', String(scaledLineW));
       p.setAttribute('stroke-opacity', String(style.lineOpacity));
       if (dashAttr) p.setAttribute('stroke-dasharray', dashAttr);
       lensSvg.appendChild(p);
@@ -445,18 +533,18 @@ function renderLensVectorFeatures() {
       const d = ringToPath(coords);
       const grp = document.createElementNS(SVG_NS, 'g');
       grp.setAttribute('class', 'lens-line-group');
-      grp.style.setProperty('--line-w', `${style.lineWidth}px`);
+      grp.style.setProperty('--line-w', `${scaledLineW}px`);
 
       const casing = document.createElementNS(SVG_NS, 'path');
       casing.setAttribute('class', 'lens-line-casing');
       casing.setAttribute('d', d);
-      casing.setAttribute('stroke-width', String(Number(style.lineWidth) + 4));
+      casing.setAttribute('stroke-width', String(scaledLineW + 4));
 
       const main = document.createElementNS(SVG_NS, 'path');
       main.setAttribute('class', 'lens-line-main');
       main.setAttribute('d', d);
       main.setAttribute('stroke', style.lineColor);
-      main.setAttribute('stroke-width', String(style.lineWidth));
+      main.setAttribute('stroke-width', String(scaledLineW));
       main.setAttribute('stroke-opacity', String(style.lineOpacity));
       if (dashAttr) main.setAttribute('stroke-dasharray', dashAttr);
 
@@ -469,13 +557,35 @@ function renderLensVectorFeatures() {
     };
 
     const drawPoint = (coord) => {
+      const key = `${mode}-${idxCounter++}`;
       const el = document.createElement('div');
       el.className = 'place-node';
-      el.style.setProperty('--p-color', style.pointColor);
-      el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${label}<small>${props.tag || fallbackTag}</small></div>`;
+      el.style.setProperty('--p-color', props._color || style.pointColor);
+
+      const lblField = style.labelField;
+      const lblText = lblField && props[lblField] != null ? String(props[lblField]) : '';
+      const subText = mode === 'place' || mode === 'studio' ? (props.description || '') : '';
+      el.innerHTML = `
+        <div class="place-ring"><div class="place-core"></div></div>
+        ${lblText ? `<div class="place-card">${lblText}${subText ? `<small>${subText}</small>` : ''}</div>` : ''}
+      `;
+
+      el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        state.activePointKey = key;
+        if (props._cam) setViewMode(props._viewType || 'axo', props._cam);
+        else map.flyTo({ center: [coord[0], coord[1]], zoom: Math.max(16, map.getZoom()), duration: 900 });
+        updateLens();
+      });
+
+      el.addEventListener('mousemove', ev => {
+        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style.tooltipFields);
+      });
+      el.addEventListener('mouseleave', hideAttrTooltip);
+
       forwardWheelToMap(el);
       lensPointsOverlay.appendChild(el);
-      lensPointEntries.push({ coords: coord, el });
+      lensPointEntries.push({ key, coords: coord, el });
     };
 
     if (g.type === 'Polygon') drawPolygon(g.coordinates);
@@ -490,71 +600,151 @@ function renderLensVectorFeatures() {
   updateLens();
 }
 
+// FNFTP Pulsating Points (visible across entire map when FNFTP is active; lens reveals name + description)
+function renderFnftpPoints() {
+  fnftpOverlay.innerHTML = '';
+  fnftpEntries = [];
+
+  if (state.lensMode !== 'fnftp') return;
+  const style = lensLayerStyles.fnftp;
+
+  const processFeature = (feat) => {
+    if (!feat) return;
+    if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
+    const g = feat.type === 'Feature' ? feat.geometry : feat;
+    const props = feat.properties || {};
+    if (!g) return;
+
+    const addDot = (coord) => {
+      const el = document.createElement('div');
+      el.className = 'fnftp-node';
+      el.style.setProperty('--fnftp-c', style.pointColor);
+
+      const titleField = style.labelField || 'name';
+      const titleVal = props[titleField] || props.name || 'FNFTP Point';
+      const attrHtml = style.showTooltip
+        ? (style.tooltipFields || ['name', 'description'])
+            .filter(k => k !== titleField && props[k] != null && String(props[k]).trim() !== '')
+            .map(k => `<div class="fn-attr"><strong>${k}:</strong> ${props[k]}</div>`)
+            .join('')
+        : '';
+
+      el.innerHTML = `
+        <div class="fnftp-dot"></div>
+        <div class="fnftp-card">
+          ${style.labelField ? `<div class="fn-title">${titleVal}</div>` : ''}
+          ${attrHtml}
+        </div>
+      `;
+      forwardWheelToMap(el);
+      fnftpOverlay.appendChild(el);
+      fnftpEntries.push({ coords: coord, el });
+    };
+
+    if (g.type === 'Point') addDot(g.coordinates);
+    else if (g.type === 'MultiPoint') g.coordinates.forEach(addDot);
+  };
+
+  fnftpCollections.forEach(processFeature);
+  updateLens();
+}
+
 function updateLens() {
   const active = state.lensMode !== null;
   lensEl.style.display = active ? 'block' : 'none';
   if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
 
-  if (state.lensMode === 'place') {
+  if (state.lensMode === 'fnftp') {
     lensSvg.style.display = 'none';
-    lensPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
-
-    let closestDist = Infinity, foundInside = false;
-    PLACES.forEach(p => {
-      const node = placeNodes.get(p.id), pt = map.project(p.coords);
-      node.style.left = `${pt.x}px`; node.style.top = `${pt.y}px`;
-      const isActive = state.activePlaceId === p.id;
-      node.classList.toggle('is-active', isActive);
-      const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
-      if (dist < closestDist) closestDist = dist;
-      if (dist < ATLAS_TUNING.lensRadiusPx || isActive) {
-        node.classList.add('revealed');
-        if (dist < ATLAS_TUNING.lensRadiusPx) foundInside = true;
-      } else node.classList.remove('revealed');
+    let found = false;
+    fnftpEntries.forEach(({ coords, el }) => {
+      const pt = map.project(coords);
+      el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
+      const inside = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) < ATLAS_TUNING.lensRadiusPx;
+      el.classList.toggle('lensed', inside);
+      if (inside) found = true;
     });
-
-    lensEl.classList.toggle('locked', foundInside);
-    lensEl.classList.toggle('warm', !foundInside && closestDist < 260);
-    lensHint.textContent = foundInside ? 'Hover & click to enter' : closestDist < 260 ? 'Getting closer...' : 'Sweep to discover places';
+    lensEl.classList.toggle('locked', found);
+    lensEl.classList.remove('warm');
+    lensHint.textContent = fnftpEntries.length ? 'Hover FNFTP points with lens' : 'Drop GeoJSONs in data/fnftp/';
     return;
   }
 
-  PLACES.forEach(p => placeNodes.get(p.id).classList.remove('revealed'));
-
-  if (state.lensMode === 'studio' || state.lensMode === 'networks') {
+  if (['place', 'networks', 'studio'].includes(state.lensMode)) {
     lensSvg.style.display = 'block';
     lensSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
     lensSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
 
-    let foundPt = false;
-    lensPointEntries.forEach(({ coords, el }) => {
+    let closestDist = Infinity, foundInside = false;
+    lensPointEntries.forEach(({ key, coords, el }) => {
       const pt = map.project(coords);
       el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
+      const isActive = state.activePointKey === key;
+      el.classList.toggle('is-active', isActive);
       const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
-      if (dist < ATLAS_TUNING.lensRadiusPx) { el.classList.add('revealed'); foundPt = true; }
-      else el.classList.remove('revealed');
+      if (dist < closestDist) closestDist = dist;
+      if (dist < ATLAS_TUNING.lensRadiusPx || isActive) {
+        el.classList.add('revealed');
+        if (dist < ATLAS_TUNING.lensRadiusPx) foundInside = true;
+      } else el.classList.remove('revealed');
     });
 
-    lensEl.classList.toggle('locked', foundPt);
-    lensEl.classList.remove('warm');
-    lensHint.textContent = state.lensMode === 'studio' ? 'Sweep to reveal studio' : 'Sweep to reveal networks';
+    lensEl.classList.toggle('locked', foundInside);
+    lensEl.classList.toggle('warm', !foundInside && closestDist < 260);
+    lensHint.textContent = foundInside ? 'Hover & click to explore' : `Sweep to reveal ${state.lensMode}`;
   } else {
     lensSvg.style.display = 'none';
-    lensPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
   }
 }
 
 window.addEventListener('mousemove', e => { state.mouseX = e.clientX; state.mouseY = e.clientY; if (state.lensMode) updateLens(); });
 map.on('move', () => {
-  if (state.lensMode === 'place') updateLens();
-  else if (state.lensMode === 'studio' || state.lensMode === 'networks') renderLensVectorFeatures();
+  syncZoomScale();
+  if (state.lensMode === 'fnftp') updateLens();
+  else if (state.lensMode) renderLensFeatures();
 });
 
 // =========================================================
-// 5. EDIT MODE, LIVE STYLE EDITOR, EXTENT SETTER & SAVE MODAL
+// 7. EDIT MODE, STYLE + LABEL + TOOLTIP EDITOR & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
+
+function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
+  const grp = makeGroup('Labels & Tooltip');
+
+  // Label field selector
+  const lblDiv = document.createElement('div'); lblDiv.className = 'field';
+  lblDiv.innerHTML = `<label>Point Label Field</label><select>
+    <option value="">(None)</option>
+    ${propKeys.map(k => `<option value="${k}" ${k === styleObj.labelField ? 'selected' : ''}>${k}</option>`).join('')}
+  </select>`;
+  lblDiv.querySelector('select').addEventListener('change', e => { styleObj.labelField = e.target.value; onUpdate(); });
+  grp.appendChild(lblDiv);
+
+  // Tooltip enable checkbox
+  const ttToggle = document.createElement('label'); ttToggle.className = 'chk-row';
+  ttToggle.innerHTML = `<input type="checkbox" ${styleObj.showTooltip ? 'checked' : ''} /> <strong>Enable Attribute Tooltip</strong>`;
+  ttToggle.querySelector('input').addEventListener('change', e => { styleObj.showTooltip = e.target.checked; onUpdate(); });
+  grp.appendChild(ttToggle);
+
+  // Attribute checkboxes for tooltip
+  const attrWrap = document.createElement('div'); attrWrap.className = 'attr-grid';
+  propKeys.forEach(k => {
+    const pill = document.createElement('label'); pill.className = 'attr-pill';
+    const checked = (styleObj.tooltipFields || []).includes(k);
+    pill.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} /> ${k}`;
+    pill.querySelector('input').addEventListener('change', e => {
+      const set = new Set(styleObj.tooltipFields || []);
+      if (e.target.checked) set.add(k); else set.delete(k);
+      styleObj.tooltipFields = [...set];
+      onUpdate();
+    });
+    attrWrap.appendChild(pill);
+  });
+  grp.appendChild(attrWrap);
+  return grp;
+}
 
 function openStyleEditor(kind, id) {
   closeAllPopovers();
@@ -578,26 +768,37 @@ function openStyleEditor(kind, id) {
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
       makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); })
     );
-  } else if (kind === 'studio' || kind === 'networks') {
-    const s = { ...lensLayerStyles[kind] };
-    document.getElementById('style-title').textContent = `Edit ${kind === 'studio' ? 'Studio' : 'Networks'} Style`;
+  } else if (kind === 'lens' || kind === 'fnftp') {
+    const key = kind === 'fnftp' ? 'fnftp' : id;
+    const s = { ...lensLayerStyles[key] };
+    const propKeys = collectPropertyKeys(key === 'fnftp' ? fnftpCollections : lensCollections[key]);
+    document.getElementById('style-title').textContent = `Edit ${key.toUpperCase()} Style`;
+
     const update = () => {
-      lensLayerStyles[kind] = { ...s }; workingConfig.styles[kind] = { ...s };
-      hasUnsavedChanges = true; renderLensVectorFeatures();
+      lensLayerStyles[key] = { ...s };
+      workingConfig.styles[key] = { ...s };
+      hasUnsavedChanges = true;
+      if (key === 'fnftp') renderFnftpPoints(); else renderLensFeatures();
     };
-    const fillGrp = makeGroup('Polygon Fill');
-    fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
-    const lineGrp = makeGroup('Line & Outline');
-    lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 1, 12, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
-    const ptGrp = makeGroup('Point Markers');
+
+    if (key !== 'fnftp') {
+      const fillGrp = makeGroup('Polygon Fill');
+      fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
+      const lineGrp = makeGroup('Line & Outline');
+      lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 1, 12, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
+      styleControlsEl.append(fillGrp, lineGrp);
+    }
+
+    const ptGrp = makeGroup('Point Style');
     ptGrp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
-    styleControlsEl.append(fillGrp, lineGrp, ptGrp);
+    styleControlsEl.append(ptGrp, buildLabelTooltipControls(s, propKeys, update));
   } else if (kind === 'geo') {
     const info = layerMetaMap.get(id);
     if (!info) return;
     document.getElementById('style-title').textContent = `Edit Style: ${info.title}`;
     const s = { ...info.style };
     const update = () => { workingConfig.styles[id] = { ...s }; hasUnsavedChanges = true; applyGeoLayerStyle(id, s); };
+
     if (info.geom.poly) {
       const grp = makeGroup('Polygon Fill');
       grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
@@ -611,7 +812,7 @@ function openStyleEditor(kind, id) {
     if (info.geom.point) {
       const grp = makeGroup('Point Style');
       grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 18, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
-      styleControlsEl.append(grp);
+      styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update));
     }
   }
   popStyle.classList.add('show');
@@ -714,18 +915,15 @@ document.getElementById('btn-discard-edits').addEventListener('click', () => {
 });
 
 // =========================================================
-// 6. TIME SLIDER, BOTTOM DOCK, "COMING SOON" & ANNOTATIONS
+// 8. TIME SLIDER, BOTTOM DOCK, "COMING SOON" & ANNOTATIONS
 // =========================================================
 let toastTimer;
 function showToast(msg) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
+  el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
-
-// Vector button + its hover buttons -> "Coming Soon!"
 document.getElementById('orb-vector').addEventListener('click', () => showToast('Coming Soon!'));
 document.querySelectorAll('[data-vec-soon]').forEach(b => b.addEventListener('click', () => showToast('Coming Soon!')));
 
@@ -768,24 +966,26 @@ document.getElementById('orb-baseline').addEventListener('click', e => {
 
 function setLensMode(mode) {
   state.lensMode = state.lensMode === mode ? null : mode;
+  state.activePointKey = null;
   document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
-  document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
   document.getElementById('orb-networks').classList.toggle('active', state.lensMode === 'networks');
+  document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
+  document.getElementById('orb-fnftp').classList.toggle('active', state.lensMode === 'fnftp');
 
   const banner = document.getElementById('spec-banner');
-  if (state.lensMode === 'studio') { banner.textContent = 'STUDIO LENS (SPECULATIVE)'; banner.style.display = 'block'; }
-  else if (state.lensMode === 'networks') { banner.textContent = 'NETWORKS LENS'; banner.style.display = 'block'; }
+  const banners = { studio: 'STUDIO LENS (SPECULATIVE)', networks: 'NETWORKS LENS', fnftp: 'FNFTP · PULSATING FIELD NODES' };
+  if (banners[state.lensMode]) { banner.textContent = banners[state.lensMode]; banner.style.display = 'block'; }
   else banner.style.display = 'none';
 
-  renderLensVectorFeatures();
-  updateLens();
+  renderLensFeatures();
+  renderFnftpPoints();
 }
 
 document.getElementById('orb-place').addEventListener('click', () => setLensMode('place'));
-document.getElementById('orb-studio').addEventListener('click', () => setLensMode('studio'));
 document.getElementById('orb-networks').addEventListener('click', () => setLensMode('networks'));
+document.getElementById('orb-studio').addEventListener('click', () => setLensMode('studio'));
+document.getElementById('orb-fnftp').addEventListener('click', () => setLensMode('fnftp'));
 
-// View Mode: Ortho, Axo, Perspective only
 function setViewMode(mode, customCam) {
   state.viewMode = mode;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
@@ -797,7 +997,7 @@ function setViewMode(mode, customCam) {
   map.flyTo({ ...(customCam || presets[mode]), duration: 1100 });
 }
 document.querySelectorAll('[data-view]').forEach(btn => {
-  btn.addEventListener('click', () => { state.activePlaceId = null; setViewMode(btn.dataset.view); updateLens(); });
+  btn.addEventListener('click', () => { state.activePointKey = null; setViewMode(btn.dataset.view); updateLens(); });
 });
 
 function closeAllPopovers() {
