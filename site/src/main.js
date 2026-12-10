@@ -2,7 +2,6 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { IconLayer, PolygonLayer, LineLayer } from '@deck.gl/layers';
-import { GaussianSplatControl } from 'maplibre-gl-splat';
 
 // ============================================================
 // EASY VISUAL & MAP TUNING VARIABLES (Edit these & run .\push)
@@ -16,6 +15,7 @@ const ATLAS_TUNING = {
   buildingEdgeWidthMin: 0.35,
   buildingEdgeWidthMax: 0.95,
   lightIntensity: 0.38,
+  lensRadiusPx: 110,
   githubRepo: 'ankush-chandran/TAP',
   configPathInRepo: 'site/public/data/site-config.json'
 };
@@ -24,7 +24,7 @@ const STORAGE_KEY = 'atlas_site_config_v1';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 // =========================================================
-// 1. LOAD SAVED CONFIG (LocalStorage + Repo site-config.json)
+// 1. CONFIG & STATE
 // =========================================================
 let savedConfig = { extent: null, styles: {} };
 try {
@@ -41,7 +41,6 @@ async function syncRepoConfig() {
     const res = await fetch(`./data/site-config.json?v=${Date.now()}`);
     if (!res.ok) return;
     const repoCfg = await res.json();
-    // Merge repo defaults under any newer local browser edits
     savedConfig = {
       extent: savedConfig.extent || repoCfg.extent || null,
       styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) }
@@ -53,7 +52,7 @@ async function syncRepoConfig() {
 }
 
 // =========================================================
-// 2. MAP + LIGHT ARCHITECTURAL SKETCH STYLE + NORTH BUTTON
+// 2. MAP + ARCHITECTURAL SKETCH STYLE + NORTH BUTTON
 // =========================================================
 const startCam = workingConfig.extent || ATLAS_TUNING.defaultExtent;
 const map = new maplibregl.Map({
@@ -66,33 +65,68 @@ const map = new maplibregl.Map({
   antialias: true
 });
 
-const splatControl = new GaussianSplatControl({ collapsed: true, title: 'Gaussian Splats (3DGS)' });
-map.addControl(splatControl, 'top-right');
-
 const northNeedle = document.getElementById('north-needle');
 const syncNorthNeedle = () => { northNeedle.style.transform = `rotate(${-map.getBearing()}deg)`; };
 map.on('rotate', syncNorthNeedle);
 map.on('load', syncNorthNeedle);
 document.getElementById('btn-north').addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
 
-// Track all GeoJSON layers (Baseline & Studio) with their detected geometry types
-const layerMetaMap = new Map(); // id -> { title, srcId, geom: { poly, line, point }, style, studio, visible }
-const dynamicStudioLayers = { blueatlas: [], renaturalisation: [], hydropulse: [] };
+const layerMetaMap = new Map();
 const baselineIds = [];
 
 const STUDIO_DATA = {
   blueatlas: {
-    label: 'BlueAtlas', color: '#0284c7',
-    geojson: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } }] }
+    label: 'BlueAtlas',
+    color: '#0284c7',
+    geojson: {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { name: 'Creek Tidal Basin' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
+        { type: 'Feature', properties: { name: 'BlueAtlas Sampling Dock' }, geometry: { type: 'Point', coordinates: [72.8485, 19.2855] } }
+      ]
+    }
   },
   renaturalisation: {
-    label: 'Renaturalisation', color: '#16a34a',
-    geojson: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } }] }
+    label: 'Renaturalisation',
+    color: '#16a34a',
+    geojson: {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { name: 'Green Spine Corridor' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
+        { type: 'Feature', properties: { name: 'Micro-Forest Node' }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } }
+      ]
+    }
   },
   hydropulse: {
-    label: 'HydroPulse', color: '#0d9488',
-    geojson: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } }] }
+    label: 'HydroPulse',
+    color: '#0d9488',
+    geojson: {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { name: 'Stormwater Runoff Spine' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
+        { type: 'Feature', properties: { name: 'Retention Basin Sensor' }, geometry: { type: 'Point', coordinates: [72.868, 19.286] } }
+      ]
+    }
   }
+};
+
+function defaultLayerStyle(color = '#2563eb') {
+  return {
+    fillColor: color, fillOpacity: 0.28,
+    lineColor: color, lineWidth: 3.5, lineOpacity: 0.9, lineDash: 'solid',
+    pointColor: color, pointRadius: 5, pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5
+  };
+}
+
+const studioCollections = {
+  blueatlas: [STUDIO_DATA.blueatlas.geojson],
+  renaturalisation: [STUDIO_DATA.renaturalisation.geojson],
+  hydropulse: [STUDIO_DATA.hydropulse.geojson]
+};
+const studioStyles = {
+  blueatlas: defaultLayerStyle('#0284c7'),
+  renaturalisation: defaultLayerStyle('#16a34a'),
+  hydropulse: defaultLayerStyle('#0d9488')
 };
 
 function detectGeometries(geojson) {
@@ -110,67 +144,31 @@ function detectGeometries(geojson) {
   return geom;
 }
 
-function defaultLayerStyle(color = '#2563eb') {
-  return {
-    fillColor: color, fillOpacity: 0.28,
-    lineColor: color, lineWidth: 2.5, lineOpacity: 0.9, lineDash: 'solid',
-    pointColor: color, pointRadius: 5, pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5
-  };
-}
-
-function addStyledGeoJson(id, title, geojson, baseColor, { studio = null, initialVis = 'visible' } = {}) {
+function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible' } = {}) {
   const srcId = `src-${id}`;
   if (map.getSource(srcId)) return;
 
   const geom = detectGeometries(geojson);
   const style = { ...defaultLayerStyle(baseColor), ...(workingConfig.styles[id] || {}) };
-
   map.addSource(srcId, { type: 'geojson', data: geojson });
   const subLayerIds = [];
 
-  // Strict geometry filters: polygons ONLY get fill+outline, lines ONLY get lines, points ONLY get circles
   if (geom.poly) {
-    map.addLayer({
-      id: `${srcId}-fill`, type: 'fill', source: srcId,
-      filter: ['==', '$type', 'Polygon'],
-      layout: { visibility: initialVis },
-      paint: { 'fill-color': style.fillColor, 'fill-opacity': style.fillOpacity }
-    });
-    map.addLayer({
-      id: `${srcId}-poly-outline`, type: 'line', source: srcId,
-      filter: ['==', '$type', 'Polygon'],
-      layout: { visibility: initialVis },
-      paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity }
-    });
+    map.addLayer({ id: `${srcId}-fill`, type: 'fill', source: srcId, filter: ['==', '$type', 'Polygon'], layout: { visibility: initialVis }, paint: { 'fill-color': style.fillColor, 'fill-opacity': style.fillOpacity } });
+    map.addLayer({ id: `${srcId}-poly-outline`, type: 'line', source: srcId, filter: ['==', '$type', 'Polygon'], layout: { visibility: initialVis }, paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity } });
     subLayerIds.push(`${srcId}-fill`, `${srcId}-poly-outline`);
   }
-
   if (geom.line) {
-    map.addLayer({
-      id: `${srcId}-line`, type: 'line', source: srcId,
-      filter: ['==', '$type', 'LineString'],
-      layout: { visibility: initialVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity }
-    });
+    map.addLayer({ id: `${srcId}-line`, type: 'line', source: srcId, filter: ['==', '$type', 'LineString'], layout: { visibility: initialVis, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': style.lineColor, 'line-width': style.lineWidth, 'line-opacity': style.lineOpacity } });
     subLayerIds.push(`${srcId}-line`);
   }
-
   if (geom.point) {
-    map.addLayer({
-      id: `${srcId}-pt`, type: 'circle', source: srcId,
-      filter: ['==', '$type', 'Point'],
-      layout: { visibility: initialVis },
-      paint: {
-        'circle-radius': style.pointRadius, 'circle-color': style.pointColor, 'circle-opacity': style.pointOpacity,
-        'circle-stroke-color': style.pointStrokeColor, 'circle-stroke-width': style.pointStrokeWidth
-      }
-    });
+    map.addLayer({ id: `${srcId}-pt`, type: 'circle', source: srcId, filter: ['==', '$type', 'Point'], layout: { visibility: initialVis }, paint: { 'circle-radius': style.pointRadius, 'circle-color': style.pointColor, 'circle-opacity': style.pointOpacity, 'circle-stroke-color': style.pointStrokeColor, 'circle-stroke-width': style.pointStrokeWidth } });
     subLayerIds.push(`${srcId}-pt`);
   }
 
-  layerMetaMap.set(id, { id, title, srcId, geom, style, studio, subLayerIds, visible: initialVis === 'visible' });
+  layerMetaMap.set(id, { id, title, srcId, geom, style, subLayerIds, visible: initialVis === 'visible' });
   applyGeoLayerStyle(id, style);
-  if (studio && dynamicStudioLayers[studio]) dynamicStudioLayers[studio].push(...subLayerIds);
 }
 
 function applyGeoLayerStyle(id, s) {
@@ -217,6 +215,9 @@ function applyAllSavedStyles() {
   layerMetaMap.forEach((info, id) => {
     if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] });
   });
+  Object.keys(studioStyles).forEach(sk => {
+    if (workingConfig.styles[`studio-${sk}`]) studioStyles[sk] = { ...studioStyles[sk], ...workingConfig.styles[`studio-${sk}`] };
+  });
   Object.keys(VECTOR_CONFIGS).forEach(v => {
     const vs = workingConfig.styles[`vec-${v}`];
     if (vs) {
@@ -232,6 +233,7 @@ function applyAllSavedStyles() {
     if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   }
   updateDeck(0);
+  renderStudioLensFeatures();
 }
 
 map.on('style.load', () => {
@@ -277,18 +279,13 @@ map.on('style.load', () => {
     });
   }
 
-  // Default Studio demo layers
-  Object.entries(STUDIO_DATA).forEach(([key, cfg]) => {
-    addStyledGeoJson(`studio-${key}`, cfg.label, cfg.geojson, cfg.color, { studio: key, initialVis: 'none' });
-  });
-
   loadRepoLayers();
   loadRepoAnnotations();
   syncRepoConfig();
 });
 
 // =========================================================
-// 3. AUTO-LOAD REPO LAYERS -> POPULATE BASELINE SUB-ORBIT
+// 3. AUTO-LOAD REPO LAYERS (Baseline + Studio Lens Collections)
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -328,13 +325,13 @@ async function loadRepoLayers() {
           continue;
         }
 
-        const isStudio = item.studio && dynamicStudioLayers[item.studio];
-        const initialVis = isStudio ? 'none' : 'visible';
-        addStyledGeoJson(item.id, item.title, geojson, item.color || '#2563eb', { studio: isStudio ? item.studio : null, initialVis });
-
-        // NOTE: Baseline features intentionally have NO click attribute popup per user preference.
-        if (!isStudio) {
+        const isStudio = item.studio && studioCollections[item.studio];
+        if (isStudio) {
+          studioCollections[item.studio].push(geojson);
+        } else {
+          addStyledGeoJson(item.id, item.title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
           baselineIds.push(item.id);
+
           const subBtn = document.createElement('button');
           subBtn.className = 'sub-orb on';
           subBtn.textContent = item.title;
@@ -346,15 +343,13 @@ async function loadRepoLayers() {
           });
 
           const badge = document.createElement('span');
-          badge.className = 'edit-badge';
-          badge.textContent = '✎';
-          badge.title = `Edit ${item.title} style`;
+          badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${item.title} style`;
           badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', item.id); });
           subBtn.appendChild(badge);
           baseOrbit.appendChild(subBtn);
         }
 
-        row.innerHTML = `<span><strong>${item.title}</strong><br/><small style="color:#64748b;">${item.studio ? `Studio: ${item.studio}` : item.namespace}</small></span>`;
+        row.innerHTML = `<span><strong>${item.title}</strong><br/><small style="color:#64748b;">${isStudio ? `Studio: ${item.studio}` : item.namespace}</small></span>`;
         if (coord) {
           const zBtn = document.createElement('button');
           zBtn.className = 'del-btn'; zBtn.style.background = '#e2e8f0'; zBtn.style.color = '#0f172a'; zBtn.textContent = 'Zoom';
@@ -371,6 +366,7 @@ async function loadRepoLayers() {
     if (!baselineIds.length) {
       baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Drop files in data/baseline/</span>';
     }
+    renderStudioLensFeatures();
   } catch {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
   }
@@ -379,13 +375,8 @@ async function loadRepoLayers() {
 // =========================================================
 // 4. ORGANIC CITY-ACTIVITY MIST PARTICLES
 // =========================================================
-function hexToRgb(hex) {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-function rgbToHex([r, g, b]) {
-  return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
-}
+function hexToRgb(hex) { const n = parseInt(hex.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function rgbToHex([r, g, b]) { return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join(''); }
 
 function createMistSprite() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
@@ -407,9 +398,7 @@ function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function gaussian(rand) {
-  return Math.sqrt(-2.0 * Math.log(Math.max(1e-6, rand()))) * Math.cos(2.0 * Math.PI * rand());
-}
+function gaussian(rand) { return Math.sqrt(-2.0 * Math.log(Math.max(1e-6, rand()))) * Math.cos(2.0 * Math.PI * rand()); }
 
 const CORRIDORS = {
   rail:    [[72.8548, 19.2710], [72.8562, 19.2813], [72.8580, 19.2930]],
@@ -443,12 +432,12 @@ Object.entries(VECTOR_CONFIGS).forEach(([key, cfg], vIdx) => {
 });
 
 // =========================================================
-// 5. PLACES (Discovery Lens + Scroll-Through) & SPLIT AXO
+// 5. SHARED DISCOVERY LENS (Place Mode & Studio Mode)
 // =========================================================
 const PLACES = [
   { id: 'place-station', name: 'Mira Road Station Spine', viewType: 'split', viewLabel: 'Exploded Split Axonometric', color: '#f43f5e', coords: [72.8568, 19.2813], camera: { center: [72.8568, 19.2813], zoom: 17.3, pitch: 58, bearing: -40 } },
   { id: 'place-weh',     name: 'Kashimira Highway Node',  viewType: 'ortho', viewLabel: 'Ortho Top View',             color: '#f59e0b', coords: [72.8765, 19.2805], camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 } },
-  { id: 'place-splat',   name: 'Shanti Park 3D Scan Zone',viewType: 'splat', viewLabel: 'Gaussian Splat Viewer',      color: '#8b5cf6', coords: [72.8645, 19.2782], camera: { center: [72.8645, 19.2782], zoom: 17.2, pitch: 66, bearing: 25 } },
+  { id: 'place-splat',   name: 'Shanti Park 3D Scan Zone',viewType: 'splat', viewLabel: 'Gaussian Splat View',        color: '#8b5cf6', coords: [72.8645, 19.2782], camera: { center: [72.8645, 19.2782], zoom: 17.2, pitch: 66, bearing: 25 } },
   { id: 'place-creek',   name: 'Creek & Mangrove Edge',   viewType: 'axo',   viewLabel: 'Axonometric View',           color: '#14b8a6', coords: [72.8485, 19.2865], camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 } }
 ];
 
@@ -471,21 +460,12 @@ const formatHour = h => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String
 const state = {
   hour: 9.0, playing: false, viewMode: 'axo', showVectors: true, showBaseline: true,
   activeVectors: new Set(['sound', 'congestion']),
-  placeLensActive: false, activePlaceId: null, activeStudios: new Set(),
+  lensMode: null, // null | 'place' | 'studio'
+  activePlaceId: null, activeStudios: new Set(),
   mouseX: -999, mouseY: -999
 };
 
-const placeOverlay = document.getElementById('place-overlay');
-const lensEl = document.getElementById('place-lens');
-const lensHint = document.getElementById('lens-hint');
-const placeNodes = new Map();
-
-PLACES.forEach(p => {
-  const el = document.createElement('div');
-  el.className = 'place-node';
-  el.style.setProperty('--p-color', p.color);
-  el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${p.name}<small>${p.viewLabel}</small></div>`;
-  el.addEventListener('click', ev => { ev.stopPropagation(); state.activePlaceId = p.id; setViewMode(p.viewType, p.camera); updatePlaceLens(); });
+function forwardWheelToMap(el) {
   el.addEventListener('wheel', ev => {
     ev.preventDefault();
     map.getCanvas().dispatchEvent(new WheelEvent('wheel', {
@@ -493,37 +473,189 @@ PLACES.forEach(p => {
       clientX: ev.clientX, clientY: ev.clientY, ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, bubbles: true, cancelable: true
     }));
   }, { passive: false });
+}
+
+const placeOverlay = document.getElementById('place-overlay');
+const studioSvg = document.getElementById('studio-lens-svg');
+const studioPointsOverlay = document.getElementById('studio-points-overlay');
+const lensEl = document.getElementById('place-lens');
+const lensHint = document.getElementById('lens-hint');
+const placeNodes = new Map();
+let studioPointEntries = [];
+
+forwardWheelToMap(studioSvg);
+
+PLACES.forEach(p => {
+  const el = document.createElement('div');
+  el.className = 'place-node';
+  el.style.setProperty('--p-color', p.color);
+  el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${p.name}<small>${p.viewLabel}</small></div>`;
+  el.addEventListener('click', ev => { ev.stopPropagation(); state.activePlaceId = p.id; setViewMode(p.viewType, p.camera); updateLens(); });
+  forwardWheelToMap(el);
   placeOverlay.appendChild(el);
   placeNodes.set(p.id, el);
 });
 
-function updatePlaceLens() {
-  lensEl.style.display = state.placeLensActive ? 'block' : 'none';
-  if (state.placeLensActive) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
+function ringToPath(ring) {
+  return ring.map((c, idx) => {
+    const pt = map.project(c);
+    return `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+  }).join(' ');
+}
 
-  let closestDist = Infinity, foundInside = false;
-  PLACES.forEach(p => {
-    const node = placeNodes.get(p.id), pt = map.project(p.coords);
-    node.style.left = `${pt.x}px`; node.style.top = `${pt.y}px`;
-    const isActive = state.activePlaceId === p.id;
-    node.classList.toggle('is-active', isActive);
-    if (!state.placeLensActive) { node.classList.remove('revealed'); return; }
-    const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
-    if (dist < closestDist) closestDist = dist;
-    if (dist < 115 || isActive) { node.classList.add('revealed'); if (dist < 115) foundInside = true; }
-    else node.classList.remove('revealed');
+function renderStudioLensFeatures() {
+  studioSvg.innerHTML = '';
+  studioPointsOverlay.innerHTML = '';
+  studioPointEntries = [];
+
+  if (state.lensMode !== 'studio' || !state.activeStudios.size) {
+    studioSvg.style.display = 'none';
+    return;
+  }
+
+  studioSvg.style.display = 'block';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  state.activeStudios.forEach(studioKey => {
+    const style = studioStyles[studioKey];
+    const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
+    const collections = studioCollections[studioKey] || [];
+
+    const processFeature = (feat) => {
+      if (!feat) return;
+      if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
+      const g = feat.type === 'Feature' ? feat.geometry : feat;
+      const props = feat.properties || {};
+      if (!g) return;
+      const label = props.name || props.title || STUDIO_DATA[studioKey]?.label || studioKey;
+
+      const drawPolygon = (rings) => {
+        const p = document.createElementNS(SVG_NS, 'path');
+        p.setAttribute('class', 'studio-poly');
+        p.setAttribute('d', rings.map(r => ringToPath(r) + ' Z').join(' '));
+        p.setAttribute('fill', style.fillColor);
+        p.setAttribute('fill-opacity', String(style.fillOpacity));
+        p.setAttribute('stroke', style.lineColor);
+        p.setAttribute('stroke-width', String(style.lineWidth));
+        p.setAttribute('stroke-opacity', String(style.lineOpacity));
+        if (dashAttr) p.setAttribute('stroke-dasharray', dashAttr);
+        studioSvg.appendChild(p);
+      };
+
+      const drawLine = (coords) => {
+        const d = ringToPath(coords);
+        const grp = document.createElementNS(SVG_NS, 'g');
+        grp.setAttribute('class', 'studio-line-group');
+        grp.style.setProperty('--line-w', `${style.lineWidth}px`);
+
+        const casing = document.createElementNS(SVG_NS, 'path');
+        casing.setAttribute('class', 'studio-line-casing');
+        casing.setAttribute('d', d);
+        casing.setAttribute('stroke-width', String(Number(style.lineWidth) + 4));
+
+        const main = document.createElementNS(SVG_NS, 'path');
+        main.setAttribute('class', 'studio-line-main');
+        main.setAttribute('d', d);
+        main.setAttribute('stroke', style.lineColor);
+        main.setAttribute('stroke-width', String(style.lineWidth));
+        main.setAttribute('stroke-opacity', String(style.lineOpacity));
+        if (dashAttr) main.setAttribute('stroke-dasharray', dashAttr);
+
+        const hit = document.createElementNS(SVG_NS, 'path');
+        hit.setAttribute('class', 'studio-line-hit');
+        hit.setAttribute('d', d);
+
+        grp.append(casing, main, hit);
+        studioSvg.appendChild(grp);
+      };
+
+      const drawPoint = (coord) => {
+        const el = document.createElement('div');
+        el.className = 'place-node';
+        el.style.setProperty('--p-color', style.pointColor);
+        el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${label}<small>${STUDIO_DATA[studioKey]?.label || 'Studio'}</small></div>`;
+        forwardWheelToMap(el);
+        studioPointsOverlay.appendChild(el);
+        studioPointEntries.push({ coords: coord, el });
+      };
+
+      if (g.type === 'Polygon') drawPolygon(g.coordinates);
+      else if (g.type === 'MultiPolygon') g.coordinates.forEach(drawPolygon);
+      else if (g.type === 'LineString') drawLine(g.coordinates);
+      else if (g.type === 'MultiLineString') g.coordinates.forEach(drawLine);
+      else if (g.type === 'Point') drawPoint(g.coordinates);
+      else if (g.type === 'MultiPoint') g.coordinates.forEach(drawPoint);
+    };
+
+    collections.forEach(processFeature);
   });
 
-  if (state.placeLensActive) {
+  updateLens();
+}
+
+function updateLens() {
+  const active = state.lensMode !== null;
+  lensEl.style.display = active ? 'block' : 'none';
+  if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
+
+  if (state.lensMode === 'place') {
+    studioSvg.style.display = 'none';
+    studioPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
+
+    let closestDist = Infinity, foundInside = false;
+    PLACES.forEach(p => {
+      const node = placeNodes.get(p.id), pt = map.project(p.coords);
+      node.style.left = `${pt.x}px`; node.style.top = `${pt.y}px`;
+      const isActive = state.activePlaceId === p.id;
+      node.classList.toggle('is-active', isActive);
+      const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
+      if (dist < closestDist) closestDist = dist;
+      if (dist < ATLAS_TUNING.lensRadiusPx || isActive) {
+        node.classList.add('revealed');
+        if (dist < ATLAS_TUNING.lensRadiusPx) foundInside = true;
+      } else node.classList.remove('revealed');
+    });
+
     lensEl.classList.toggle('locked', foundInside);
     lensEl.classList.toggle('warm', !foundInside && closestDist < 260);
     lensHint.textContent = foundInside ? 'Hover & click to enter' : closestDist < 260 ? 'Getting closer...' : 'Sweep to discover places';
+    return;
+  }
+
+  PLACES.forEach(p => placeNodes.get(p.id).classList.remove('revealed'));
+
+  if (state.lensMode === 'studio' && state.activeStudios.size > 0) {
+    studioSvg.style.display = 'block';
+    studioSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+    studioSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+
+    let foundPt = false;
+    studioPointEntries.forEach(({ coords, el }) => {
+      const pt = map.project(coords);
+      el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
+      const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
+      if (dist < ATLAS_TUNING.lensRadiusPx) { el.classList.add('revealed'); foundPt = true; }
+      else el.classList.remove('revealed');
+    });
+
+    lensEl.classList.toggle('locked', foundPt);
+    lensEl.classList.remove('warm');
+    lensHint.textContent = 'Sweep to reveal studio layers';
+  } else {
+    studioSvg.style.display = 'none';
+    studioPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
   }
 }
 
-window.addEventListener('mousemove', e => { state.mouseX = e.clientX; state.mouseY = e.clientY; if (state.placeLensActive) updatePlaceLens(); });
-map.on('move', () => { if (state.placeLensActive) updatePlaceLens(); });
+window.addEventListener('mousemove', e => { state.mouseX = e.clientX; state.mouseY = e.clientY; if (state.lensMode) updateLens(); });
+map.on('move', () => {
+  if (state.lensMode === 'place') updateLens();
+  else if (state.lensMode === 'studio') renderStudioLensFeatures();
+});
 
+// =========================================================
+// 6. DECK.GL RENDERER (Organic Mist + Exploded Split Axo)
+// =========================================================
 function updateDeck(smoothMs = 450) {
   const layers = [];
   if (state.showVectors) {
@@ -560,7 +692,7 @@ function updateDeck(smoothMs = 450) {
 updateDeck(0);
 
 // =========================================================
-// 6. EDIT MODE, LIVE STYLE EDITOR, EXTENT SETTER & SAVE MODAL
+// 7. EDIT MODE, LIVE STYLE EDITOR, EXTENT SETTER & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
@@ -577,8 +709,7 @@ function openStyleEditor(kind, id) {
       saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15
     };
     const update = () => {
-      workingConfig.styles.basemap = { ...cur };
-      hasUnsavedChanges = true;
+      workingConfig.styles.basemap = { ...cur }; hasUnsavedChanges = true;
       document.documentElement.style.setProperty('--map-opacity', cur.opacity);
       document.documentElement.style.setProperty('--map-brightness', cur.brightness);
       document.documentElement.style.setProperty('--map-saturation', cur.saturation);
@@ -594,95 +725,72 @@ function openStyleEditor(kind, id) {
     const cur = { hex: rgbToHex(cfg.color), sizeScale: cfg.sizeScale || 1, opacityScale: cfg.opacityScale || 1 };
     const update = () => {
       cfg.color = hexToRgb(cur.hex); cfg.sizeScale = cur.sizeScale; cfg.opacityScale = cur.opacityScale;
-      workingConfig.styles[`vec-${id}`] = { ...cur };
-      hasUnsavedChanges = true;
-      updateDeck(0);
+      workingConfig.styles[`vec-${id}`] = { ...cur }; hasUnsavedChanges = true; updateDeck(0);
     };
     styleControlsEl.append(
       makeColorField('Mist Color', cur.hex, v => { cur.hex = v; update(); }),
       makeRangeField('Particle Size', cur.sizeScale, 0.4, 2.5, 0.1, v => { cur.sizeScale = v; update(); }),
       makeRangeField('Mist Opacity', cur.opacityScale, 0.2, 2.2, 0.1, v => { cur.opacityScale = v; update(); })
     );
-  } else if (kind === 'geo' || kind === 'studio') {
-    const targetId = kind === 'studio' ? `studio-${id}` : id;
-    const info = layerMetaMap.get(targetId);
+  } else if (kind === 'studio') {
+    const s = { ...studioStyles[id] };
+    document.getElementById('style-title').textContent = `Edit Studio: ${STUDIO_DATA[id].label}`;
+    const update = () => {
+      studioStyles[id] = { ...s }; workingConfig.styles[`studio-${id}`] = { ...s };
+      hasUnsavedChanges = true; renderStudioLensFeatures();
+    };
+    const fillGrp = makeGroup('Polygon Fill');
+    fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
+    const lineGrp = makeGroup('Line & Outline');
+    lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 1, 12, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
+    const ptGrp = makeGroup('Point Markers');
+    ptGrp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
+    styleControlsEl.append(fillGrp, lineGrp, ptGrp);
+  } else if (kind === 'geo') {
+    const info = layerMetaMap.get(id);
     if (!info) return;
     document.getElementById('style-title').textContent = `Edit Style: ${info.title}`;
     const s = { ...info.style };
-    const update = () => {
-      workingConfig.styles[targetId] = { ...s };
-      hasUnsavedChanges = true;
-      applyGeoLayerStyle(targetId, s);
-    };
-
+    const update = () => { workingConfig.styles[id] = { ...s }; hasUnsavedChanges = true; applyGeoLayerStyle(id, s); };
     if (info.geom.poly) {
       const grp = makeGroup('Polygon Fill');
-      grp.append(
-        makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }),
-        makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); })
-      );
+      grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
       styleControlsEl.append(grp);
     }
     if (info.geom.line || info.geom.poly) {
       const grp = makeGroup(info.geom.poly ? 'Outline / Stroke' : 'Line Style');
-      grp.append(
-        makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }),
-        makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }),
-        makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }),
-        makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); })
-      );
+      grp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
       styleControlsEl.append(grp);
     }
     if (info.geom.point) {
       const grp = makeGroup('Point Style');
-      grp.append(
-        makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }),
-        makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 18, 0.5, v => { s.pointRadius = v; update(); }),
-        makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }),
-        makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }),
-        makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); })
-      );
+      grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 18, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
       styleControlsEl.append(grp);
     }
   }
-
   popStyle.classList.add('show');
 }
 
-function makeGroup(title) {
-  const d = document.createElement('div'); d.className = 'style-group';
-  d.innerHTML = `<div class="style-group-title">${title}</div>`;
-  return d;
-}
-function makeColorField(label, val, onChange) {
+function makeGroup(t) { const d = document.createElement('div'); d.className = 'style-group'; d.innerHTML = `<div class="style-group-title">${t}</div>`; return d; }
+function makeColorField(l, v, fn) { const d = document.createElement('div'); d.className = 'field'; d.innerHTML = `<label>${l}</label><input type="color" value="${v}" />`; d.querySelector('input').addEventListener('input', e => fn(e.target.value)); return d; }
+function makeRangeField(l, v, min, max, step, fn) {
   const d = document.createElement('div'); d.className = 'field';
-  d.innerHTML = `<label>${label}</label><input type="color" value="${val}" />`;
-  d.querySelector('input').addEventListener('input', e => onChange(e.target.value));
-  return d;
-}
-function makeRangeField(label, val, min, max, step, onChange) {
-  const d = document.createElement('div'); d.className = 'field';
-  d.innerHTML = `<label><span>${label}</span><span>${val}</span></label><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" />`;
+  d.innerHTML = `<label><span>${l}</span><span>${v}</span></label><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" />`;
   const span = d.querySelectorAll('span')[1];
-  d.querySelector('input').addEventListener('input', e => { span.textContent = e.target.value; onChange(Number(e.target.value)); });
+  d.querySelector('input').addEventListener('input', e => { span.textContent = e.target.value; fn(Number(e.target.value)); });
   return d;
 }
-function makeSelectField(label, val, opts, onChange) {
+function makeSelectField(l, v, opts, fn) {
   const d = document.createElement('div'); d.className = 'field';
-  d.innerHTML = `<label>${label}</label><select>${opts.map(o => `<option value="${o}" ${o === val ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
-  d.querySelector('select').addEventListener('change', e => onChange(e.target.value));
+  d.innerHTML = `<label>${l}</label><select>${opts.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  d.querySelector('select').addEventListener('change', e => fn(e.target.value));
   return d;
 }
 
-// Static top-right edit badges (Basemap, Vectors, Studios)
 document.querySelectorAll('.edit-badge[data-edit-kind]').forEach(badge => {
-  badge.addEventListener('click', ev => {
-    ev.stopPropagation();
-    openStyleEditor(badge.dataset.editKind, badge.dataset.editId);
-  });
+  badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor(badge.dataset.editKind, badge.dataset.editId); });
 });
 
-// Edit Mode Toggle (Bottom-Left)
 const orbEdit = document.getElementById('orb-edit');
 const saveModalBg = document.getElementById('save-modal-bg');
 const ghTokenInput = document.getElementById('gh-token');
@@ -690,32 +798,17 @@ const saveStatus = document.getElementById('save-status');
 
 orbEdit.addEventListener('click', () => {
   if (!editMode) {
-    editMode = true;
-    document.body.classList.add('edit-mode');
-    orbEdit.classList.add('active');
+    editMode = true; document.body.classList.add('edit-mode'); orbEdit.classList.add('active');
   } else {
     closeAllPopovers();
-    if (hasUnsavedChanges) {
-      ghTokenInput.value = localStorage.getItem(GH_TOKEN_KEY) || '';
-      saveStatus.textContent = '';
-      saveModalBg.classList.add('show');
-    } else {
-      editMode = false;
-      document.body.classList.remove('edit-mode');
-      orbEdit.classList.remove('active');
-    }
+    if (hasUnsavedChanges) { ghTokenInput.value = localStorage.getItem(GH_TOKEN_KEY) || ''; saveStatus.textContent = ''; saveModalBg.classList.add('show'); }
+    else { editMode = false; document.body.classList.remove('edit-mode'); orbEdit.classList.remove('active'); }
   }
 });
 
-// Set Starting Extent Button (Bottom-Left, visible in Edit Mode)
 document.getElementById('btn-extent').addEventListener('click', e => {
   const c = map.getCenter();
-  workingConfig.extent = {
-    center: [Number(c.lng.toFixed(5)), Number(c.lat.toFixed(5))],
-    zoom: Number(map.getZoom().toFixed(2)),
-    pitch: Math.round(map.getPitch()),
-    bearing: Math.round(map.getBearing())
-  };
+  workingConfig.extent = { center: [Number(c.lng.toFixed(5)), Number(c.lat.toFixed(5))], zoom: Number(map.getZoom().toFixed(2)), pitch: Math.round(map.getPitch()), bearing: Math.round(map.getBearing()) };
   hasUnsavedChanges = true;
   e.currentTarget.textContent = '✓ Extent Captured';
   setTimeout(() => { e.currentTarget.textContent = '⌖ Set Extent'; }, 1600);
@@ -723,10 +816,8 @@ document.getElementById('btn-extent').addEventListener('click', e => {
 
 function finishEditSession() {
   saveModalBg.classList.remove('show');
-  editMode = false;
-  hasUnsavedChanges = false;
-  document.body.classList.remove('edit-mode');
-  orbEdit.classList.remove('active');
+  editMode = false; hasUnsavedChanges = false;
+  document.body.classList.remove('edit-mode'); orbEdit.classList.remove('active');
 }
 
 document.getElementById('btn-save-browser').addEventListener('click', () => {
@@ -738,9 +829,9 @@ document.getElementById('btn-save-browser').addEventListener('click', () => {
 document.getElementById('btn-download-cfg').addEventListener('click', () => {
   savedConfig = structuredClone(workingConfig);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
-  const blob = new Blob([JSON.stringify(savedConfig, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'site-config.json'; a.click();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(savedConfig, null, 2)], { type: 'application/json' }));
+  a.download = 'site-config.json'; a.click();
   finishEditSession();
 });
 
@@ -757,7 +848,6 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
     let sha;
     const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } });
     if (getRes.ok) sha = (await getRes.json()).sha;
-
     const putRes = await fetch(apiUrl, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
@@ -770,19 +860,15 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
     if (!putRes.ok) throw new Error('Check token permissions (Contents: Read & Write)');
     saveStatus.textContent = 'Saved & published to GitHub! Live in ~1 min.';
     setTimeout(finishEditSession, 1200);
-  } catch (err) {
-    saveStatus.textContent = `GitHub publish failed: ${err.message}`;
-  }
+  } catch (err) { saveStatus.textContent = `GitHub publish failed: ${err.message}`; }
 });
 
 document.getElementById('btn-discard-edits').addEventListener('click', () => {
-  workingConfig = structuredClone(savedConfig);
-  applyAllSavedStyles();
-  finishEditSession();
+  workingConfig = structuredClone(savedConfig); applyAllSavedStyles(); finishEditSession();
 });
 
 // =========================================================
-// 7. TIME SLIDER, BOTTOM DOCK, ADD DATA & ANNOTATIONS
+// 8. TIME SLIDER, BOTTOM DOCK, ADD DATA & ANNOTATIONS
 // =========================================================
 const slider = document.getElementById('time-slider');
 const clockEl = document.getElementById('clock-readout');
@@ -790,11 +876,9 @@ const nowBtn = document.getElementById('btn-now');
 const playBtn = document.getElementById('btn-play');
 
 function syncClockUI() {
-  slider.value = state.hour;
-  clockEl.textContent = formatHour(state.hour);
+  slider.value = state.hour; clockEl.textContent = formatHour(state.hour);
   nowBtn.classList.toggle('is-now', Math.abs(state.hour - getNowHour()) < 0.2);
 }
-
 slider.addEventListener('input', e => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = Number(e.target.value); syncClockUI(); updateDeck(380); });
 nowBtn.addEventListener('click', () => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = getNowHour(); syncClockUI(); updateDeck(500); });
 
@@ -810,19 +894,15 @@ function timelapseStep(ts) {
   if (state.playing) requestAnimationFrame(timelapseStep);
 }
 playBtn.addEventListener('click', () => {
-  state.playing = !state.playing;
-  playBtn.classList.toggle('playing', state.playing);
-  playBtn.textContent = state.playing ? '❚❚' : '▶';
+  state.playing = !state.playing; playBtn.classList.toggle('playing', state.playing); playBtn.textContent = state.playing ? '❚❚' : '▶';
   if (state.playing) { if (state.hour >= getNowHour() - 0.15) state.hour = 0; lastFrame = 0; requestAnimationFrame(timelapseStep); }
 });
 document.getElementById('time-toggle-btn').addEventListener('click', e => {
   e.currentTarget.textContent = document.getElementById('time-rail').classList.toggle('hidden') ? '▸' : '▾';
 });
 
-// Master Baseline toggle
 document.getElementById('orb-baseline').addEventListener('click', e => {
-  state.showBaseline = !state.showBaseline;
-  e.currentTarget.classList.toggle('active', state.showBaseline);
+  state.showBaseline = !state.showBaseline; e.currentTarget.classList.toggle('active', state.showBaseline);
   baselineIds.forEach(id => setGeoLayerVisibility(id, state.showBaseline));
   document.querySelectorAll('#baseline-orbit .sub-orb').forEach(b => b.classList.toggle('on', state.showBaseline));
 });
@@ -837,19 +917,49 @@ document.querySelectorAll('[data-vec]').forEach(btn => {
   });
 });
 document.getElementById('orb-vector').addEventListener('click', e => { state.showVectors = !state.showVectors; e.currentTarget.classList.toggle('active', state.showVectors); updateDeck(250); });
-document.getElementById('orb-place').addEventListener('click', e => { state.placeLensActive = !state.placeLensActive; e.currentTarget.classList.toggle('active', state.placeLensActive); updatePlaceLens(); });
 
+// Place Orb toggles Place Discovery Lens
+document.getElementById('orb-place').addEventListener('click', () => {
+  state.lensMode = state.lensMode === 'place' ? null : 'place';
+  document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
+  document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
+  renderStudioLensFeatures();
+  updateLens();
+});
+
+// Studio Orb & Sub-Orbs toggle Studio Discovery Lens
 const studioClassMap = { blueatlas: 'on-blue', renaturalisation: 'on-renat', hydropulse: 'on-hydro' };
+function syncStudioUI() {
+  const banner = document.getElementById('spec-banner');
+  const active = state.lensMode === 'studio' && state.activeStudios.size > 0;
+  document.getElementById('orb-studio').classList.toggle('active', active);
+  document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
+  if (!active) banner.style.display = 'none';
+  else { banner.textContent = `STUDIO LENS (SPECULATIVE): ${[...state.activeStudios].map(k => STUDIO_DATA[k].label).join(' · ')}`; banner.style.display = 'block'; }
+  renderStudioLensFeatures();
+}
+
+document.getElementById('orb-studio').addEventListener('click', () => {
+  if (state.lensMode === 'studio') {
+    state.lensMode = null;
+  } else {
+    state.lensMode = 'studio';
+    if (!state.activeStudios.size) {
+      state.activeStudios.add('blueatlas');
+      document.querySelector('[data-studio="blueatlas"]')?.classList.add('on-blue');
+    }
+  }
+  syncStudioUI();
+});
+
 document.querySelectorAll('[data-studio]').forEach(btn => {
   btn.addEventListener('click', () => {
     const s = btn.dataset.studio;
     const on = !state.activeStudios.has(s);
-    if (on) state.activeStudios.add(s); else state.activeStudios.delete(s);
+    if (on) { state.activeStudios.add(s); state.lensMode = 'studio'; }
+    else { state.activeStudios.delete(s); if (!state.activeStudios.size && state.lensMode === 'studio') state.lensMode = null; }
     btn.classList.toggle(studioClassMap[s], on);
-    (dynamicStudioLayers[s] || []).forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', on ? 'visible' : 'none'); });
-    const banner = document.getElementById('spec-banner');
-    if (!state.activeStudios.size) { banner.style.display = 'none'; document.getElementById('orb-studio').classList.remove('active'); }
-    else { banner.textContent = `STUDIO (SPECULATIVE): ${[...state.activeStudios].map(k => STUDIO_DATA[k].label).join(' · ')}`; banner.style.display = 'block'; document.getElementById('orb-studio').classList.add('active'); }
+    syncStudioUI();
   });
 });
 
@@ -862,11 +972,10 @@ function setViewMode(mode, customCam) {
     '3d':  { pitch: 72, bearing: 20, zoom: 16.5 }, splat: { center: [72.8645, 19.2782], pitch: 66, bearing: 25, zoom: 17.2 }
   };
   map.flyTo({ ...(customCam || presets[mode]), duration: 1100 });
-  if (mode === 'splat') document.querySelector('.maplibregl-ctrl-top-right button')?.click();
   updateDeck(300);
 }
 document.querySelectorAll('[data-view]').forEach(btn => {
-  btn.addEventListener('click', () => { state.activePlaceId = null; setViewMode(btn.dataset.view); updatePlaceLens(); });
+  btn.addEventListener('click', () => { state.activePlaceId = null; setViewMode(btn.dataset.view); updateLens(); });
 });
 
 function closeAllPopovers() {
@@ -884,8 +993,7 @@ document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('c
 
 document.getElementById('file-geojson').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
-  const geojson = JSON.parse(await file.text());
-  addStyledGeoJson(`local-${Date.now()}`, file.name, geojson, document.getElementById('d-color').value || '#2563eb');
+  addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), document.getElementById('d-color').value || '#2563eb');
 });
 
 document.getElementById('btn-gen-meta').addEventListener('click', () => {

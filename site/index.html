@@ -17,14 +17,12 @@
       --map-brightness: 1.08;       /* Base map lightness (>1.0 is lighter) */
       --map-contrast: 1.02;         /* Base map contrast */
 
-      --lens-opacity: 0.75;         /* Circular Place lens opacity */
+      --lens-opacity: 0.75;         /* Circular Lens opacity */
       --lens-saturation: 6.5;       /* Color boost inside the lens */
-      --lens-size: 220px;           /* Diameter of the Place lens */
+      --lens-size: 220px;           /* Diameter of the lens */
 
-      --place-scale-default: 0.75;  /* Place marker default size */
-      --place-scale-hover: 1.0;     /* Place marker hovered size */
-
-      --sklt-cycle-speed: 24s;      /* Speed of SKLT pastel color cycle */
+      --place-scale-default: 0.75;  /* Place & Studio point default size */
+      --place-scale-hover: 1.0;     /* Place & Studio point hovered size */
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; }
@@ -49,23 +47,13 @@
       line-height: 1.1; white-space: nowrap; text-shadow: 0 1px 12px rgba(246,245,240,0.95);
     }
 
-    /* Solid-filled SKLT cycling smoothly from black through complementary pastels */
-    @keyframes skltPastelCycle {
-      0%, 100% { color: #0f172a; }   /* Solid Black */
-      16%      { color: #f4a896; }   /* Pastel Coral */
-      32%      { color: #88d4c8; }   /* Pastel Teal (complement) */
-      48%      { color: #c3b1e1; }   /* Pastel Lavender */
-      64%      { color: #e8d48b; }   /* Pastel Butter (complement) */
-      80%      { color: #9ec5fe; }   /* Pastel Sky Blue */
-      92%      { color: #f6c096; }   /* Pastel Peach (complement) */
-    }
+    /* Solid-filled Black SKLT (no outline, no color cycling) */
     #brand h1 .sklt-mark {
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-weight: 900;
       letter-spacing: 0.04em;
       -webkit-text-stroke: 0;
       color: #0f172a;
-      animation: skltPastelCycle var(--sklt-cycle-speed) ease-in-out infinite;
     }
     #brand h1 .tap-bold { font-weight: 700; -webkit-text-stroke: 0.3px #0f172a; }
 
@@ -103,27 +91,25 @@
     }
     #btn-play.playing { background: #e11d48; }
 
-    /* Bottom-Left Edit Toggle + Extent Button (aligned with left time slider) */
+    /* Bottom-Left Edit Toggle + Extent Button */
     #edit-dock {
       position: absolute; bottom: 22px; left: 24px; z-index: 26;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
     }
     #btn-extent {
-      display: none;
-      padding: 6px 12px; border-radius: 999px;
+      display: none; padding: 6px 12px; border-radius: 999px;
       border: 1.5px solid #0f172a; background: rgba(255,255,255,0.95);
       color: #0f172a; font-size: 10px; font-weight: 700; cursor: pointer;
       box-shadow: 0 6px 18px rgba(15,23,42,0.14); white-space: nowrap;
-      transition: background 0.15s, color 0.15s, transform 0.15s;
     }
     #btn-extent:hover { background: #0f172a; color: #fff; transform: scale(1.04); }
     body.edit-mode #btn-extent { display: block; }
     #orb-edit.active { background: #e11d48; border-color: #e11d48; color: #fff; }
 
-    /* Minimalist North Button */
+    /* Minimalist North Button (now cleanly in the top-right corner) */
     #btn-north {
-      position: absolute; top: 64px; right: 16px; z-index: 22;
-      width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.14);
+      position: absolute; top: 20px; right: 20px; z-index: 22;
+      width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.14);
       background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); cursor: pointer;
       display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(15,23,42,0.08);
     }
@@ -136,14 +122,14 @@
       border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
     }
 
-    /* Circular Place Discovery Lens — 75% opacity */
+    /* Circular Discovery Lens (shared by Place mode and Studio mode) */
     #place-lens {
       display: none; position: fixed; z-index: 15; pointer-events: none;
       width: var(--lens-size); height: var(--lens-size); border-radius: 50%;
       transform: translate(-50%, -50%);
       opacity: var(--lens-opacity);
       border: 1.5px solid rgba(15,23,42,0.34);
-      background: radial-gradient(circle, rgba(251,191,36,0.09) 0%, rgba(244,63,94,0.05) 68%, rgba(15,23,42,0.08) 100%);
+      background: radial-gradient(circle, rgba(251,191,36,0.08) 0%, rgba(244,63,94,0.04) 68%, rgba(15,23,42,0.08) 100%);
       backdrop-filter: saturate(var(--lens-saturation)) contrast(1.06);
       -webkit-backdrop-filter: saturate(var(--lens-saturation)) contrast(1.06);
       box-shadow: inset 0 0 28px rgba(255,255,255,0.38), 0 10px 30px rgba(15,23,42,0.12);
@@ -160,8 +146,48 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Place Markers: 75% default, 100% only on hover */
-    #place-overlay { position: absolute; inset: 0; z-index: 16; pointer-events: none; overflow: hidden; }
+    /* Studio Lens SVG Overlay (clipped strictly to the lens circle) */
+    #studio-lens-svg {
+      display: none; position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 16; pointer-events: none;
+    }
+    .studio-poly {
+      pointer-events: painted; cursor: pointer;
+      transition: fill-opacity 0.16s ease, stroke-width 0.16s ease;
+    }
+    .studio-poly:hover {
+      fill-opacity: 0.5 !important;
+      stroke-width: 3.5px !important;
+    }
+    .studio-line-group { cursor: pointer; }
+    .studio-line-hit {
+      fill: none; stroke: transparent; stroke-width: 18;
+      pointer-events: stroke;
+    }
+    .studio-line-casing {
+      fill: none; stroke: #0f172a; stroke-linecap: round; stroke-linejoin: round;
+      stroke-opacity: 0; pointer-events: none;
+      transition: stroke-opacity 0.16s ease, stroke-width 0.16s ease;
+    }
+    .studio-line-main {
+      fill: none; stroke-linecap: round; stroke-linejoin: round;
+      pointer-events: none;
+      transition: stroke-width 0.16s ease, stroke-opacity 0.16s ease;
+    }
+    /* Line hover: becomes slightly thicker AND gets a crisp dark outer stroke */
+    .studio-line-group:hover .studio-line-casing {
+      stroke-opacity: 0.92;
+      stroke-width: calc(var(--line-w, 4px) + 5px);
+    }
+    .studio-line-group:hover .studio-line-main {
+      stroke-width: calc(var(--line-w, 4px) + 2px);
+      stroke-opacity: 1 !important;
+    }
+
+    /* Place & Studio Point Markers: 75% default inside lens, 100% only on hover */
+    #place-overlay, #studio-points-overlay {
+      position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden;
+    }
     .place-node {
       position: absolute; transform: translate(-50%, -50%) scale(0.01);
       opacity: 0; pointer-events: none; cursor: pointer;
@@ -169,7 +195,7 @@
       transition: opacity 0.16s ease-out, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .place-node.revealed { pointer-events: auto; opacity: 0.92; transform: translate(-50%, -50%) scale(var(--place-scale-default)); }
-    .place-node.revealed:hover { opacity: 1; transform: translate(-50%, -50%) scale(var(--place-scale-hover)); z-index: 18; }
+    .place-node.revealed:hover { opacity: 1; transform: translate(-50%, -50%) scale(var(--place-scale-hover)); z-index: 19; }
     .place-ring {
       width: 56px; height: 56px; border-radius: 50%; border: 2.5px solid var(--p-color, #0f172a);
       background: rgba(255,255,255,0.9); backdrop-filter: blur(6px);
@@ -227,10 +253,9 @@
     .sub-orb.on-renat      { background: #16a34a; color: #fff; border-color: #16a34a; }
     .sub-orb.on-hydro      { background: #0d9488; color: #fff; border-color: #0d9488; }
 
-    /* Small Top-Right Edit Badge on Buttons & Sub-Buttons (only visible in Edit Mode) */
+    /* Small Top-Right Edit Badge on Buttons & Sub-Buttons */
     .edit-badge {
-      display: none;
-      position: absolute; top: -6px; right: -6px; z-index: 5;
+      display: none; position: absolute; top: -6px; right: -6px; z-index: 5;
       width: 19px; height: 19px; border-radius: 50%;
       background: #e11d48; color: #fff; border: 1.5px solid #fff;
       font-size: 10px; line-height: 16px; text-align: center;
@@ -283,7 +308,7 @@
       background: rgba(15,23,42,0.92); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 11px; max-width: 220px;
     }
 
-    /* Save Confirmation Modal when turning Edit Mode OFF */
+    /* Save Confirmation Modal */
     #save-modal-bg {
       display: none; position: fixed; inset: 0; z-index: 50;
       background: rgba(15,23,42,0.45); backdrop-filter: blur(4px);
@@ -300,8 +325,10 @@
 </head>
 <body>
   <div id="map"></div>
+  <svg id="studio-lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="studio-points-overlay"></div>
   <div id="place-overlay"></div>
-  <div id="place-lens"><span id="lens-hint">Sweep to discover places</span></div>
+  <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
   <div id="spec-banner"></div>
   <div id="hover-tip"></div>
 
@@ -324,7 +351,7 @@
     </div>
   </div>
 
-  <!-- Bottom-Left Edit Toggle + Extent Button (aligned with left time slider) -->
+  <!-- Bottom-Left Edit Toggle + Extent Button -->
   <div id="edit-dock">
     <button id="btn-extent" title="Set current camera view as the starting extent of the Atlas">⌖ Set Extent</button>
     <div class="orb-wrap">
@@ -341,7 +368,7 @@
     </svg>
   </button>
 
-  <!-- Popover: Live Style Editor (opened by clicking any top-right pencil badge in Edit Mode) -->
+  <!-- Popover: Live Style Editor -->
   <div id="pop-style" class="popover">
     <h3><span id="style-title">Edit Style</span> <button class="close-x" data-close>✕</button></h3>
     <div id="style-controls"></div>
@@ -384,7 +411,7 @@
     <button id="btn-export-anno" class="action-btn" style="background:#475569;">Copy JSON for data/annotations.json</button>
   </div>
 
-  <!-- Save Confirmation Modal (on exiting Edit Mode) -->
+  <!-- Save Confirmation Modal -->
   <div id="save-modal-bg">
     <div id="save-modal">
       <h3>Save Your Style &amp; Extent Changes?</h3>
@@ -403,7 +430,7 @@
 
   <!-- Bottom Distributed Circular Controls -->
   <div id="bottom-dock">
-    <!-- 1. BASELINE (Auto-populated from data/baseline/) -->
+    <!-- 1. BASELINE -->
     <div class="orb-wrap">
       <div id="baseline-orbit" class="sub-orbit">
         <span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Loading...</span>
@@ -433,14 +460,14 @@
       <span class="orb-label">Place</span>
     </div>
 
-    <!-- 4. STUDIO -->
+    <!-- 4. STUDIO (Lens Discovery Mode for Studio Features) -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb" data-studio="blueatlas">BlueAtlas<span class="edit-badge" data-edit-kind="studio" data-edit-id="blueatlas">✎</span></button>
         <button class="sub-orb" data-studio="renaturalisation">Renaturalisation<span class="edit-badge" data-edit-kind="studio" data-edit-id="renaturalisation">✎</span></button>
         <button class="sub-orb" data-studio="hydropulse">HydroPulse<span class="edit-badge" data-edit-kind="studio" data-edit-id="hydropulse">✎</span></button>
       </div>
-      <button id="orb-studio" class="orb" title="Speculative Studio Layers">◧</button>
+      <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">◧</button>
       <span class="orb-label">Studio</span>
     </div>
 
