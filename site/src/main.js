@@ -69,10 +69,8 @@ map.on('rotate', syncNorthNeedle);
 map.on('load', syncNorthNeedle);
 document.getElementById('btn-north').addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
 
-// Smooth zoom-based scaling factor for HTML markers & SVG lines
 function getZoomScale() {
   const z = map.getZoom();
-  // z=11 -> 0.28, z=13 -> 0.56, z=14.5 -> 0.85, z=16+ -> 1.05
   return Math.max(0.22, Math.min(1.12, (z - 9.2) * 0.165));
 }
 function syncZoomScale() {
@@ -107,7 +105,7 @@ const PLACE_DUMMY_GEOJSON = {
   ]
 };
 
-// Studio Dummy Features + Multiple Point Markers with different camera views (plus any GeoJSON in data/scenarios/)
+// Studio Dummy Features + Point Markers with varied camera views (plus any GeoJSON in data/scenarios/)
 const STUDIO_DUMMY_GEOJSON = {
   type: 'FeatureCollection',
   features: [
@@ -140,7 +138,6 @@ const lensLayerStyles = {
 const layerMetaMap = new Map();
 const baselineIds = [];
 
-// Extract unique property keys from one or more GeoJSON objects for the Label/Tooltip editor
 function collectPropertyKeys(collections) {
   const keys = new Set(['name', 'description']);
   const visit = obj => {
@@ -171,7 +168,7 @@ function detectGeometries(geojson) {
 }
 
 // =========================================================
-// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Optional Tooltip)
+// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Tooltip)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
 function showAttrTooltip(x, y, props, fields) {
@@ -213,14 +210,13 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
       layout: {
         visibility: initialVis === 'visible' && style.labelField ? 'visible' : 'none',
         'text-field': style.labelField ? ['get', style.labelField] : '',
-        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 8, 14, 11, 17, 13],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 11.5, 17, 13],
         'text-offset': [0, 1.2], 'text-anchor': 'top'
       },
       paint: { 'text-color': '#0f172a', 'text-halo-color': '#f6f5f0', 'text-halo-width': 1.5 }
     });
     subLayerIds.push(`${srcId}-pt`, `${srcId}-label`);
 
-    // Hover tooltip ONLY when enabled in Edit Mode for this layer
     map.on('mousemove', `${srcId}-pt`, e => {
       const info = layerMetaMap.get(id);
       if (!info?.style.showTooltip || !e.features?.[0]) { hideAttrTooltip(); return; }
@@ -238,11 +234,8 @@ function applyGeoLayerStyle(id, s) {
   if (!info) return;
   info.style = s;
   const dash = s.lineDash === 'dashed' ? [4, 3] : s.lineDash === 'dotted' ? [1, 2] : [1, 0];
-  const lw = Number(s.lineWidth);
-  const pr = Number(s.pointRadius);
-  const sw = Number(s.pointStrokeWidth);
+  const lw = Number(s.lineWidth), pr = Number(s.pointRadius), sw = Number(s.pointStrokeWidth);
 
-  // Zoom-scaled expressions so zoomed-out views stay crisp & uncluttered
   const zoomLineW = ['interpolate', ['linear'], ['zoom'], 10, Math.max(0.4, lw * 0.22), 13, Math.max(0.8, lw * 0.55), 15, lw, 17.5, lw * 1.45];
   const zoomPtR   = ['interpolate', ['linear'], ['zoom'], 10, Math.max(1.2, pr * 0.25), 13, Math.max(2.2, pr * 0.55), 15, pr, 17.5, pr * 1.4];
   const zoomSw    = ['interpolate', ['linear'], ['zoom'], 10, sw * 0.3, 15, sw];
@@ -283,11 +276,8 @@ function setGeoLayerVisibility(id, visible) {
   info.visible = visible;
   info.subLayerIds.forEach(lid => {
     if (!map.getLayer(lid)) return;
-    if (lid.endsWith('-label')) {
-      map.setLayoutProperty(lid, 'visibility', visible && info.style.labelField ? 'visible' : 'none');
-    } else {
-      map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
-    }
+    if (lid.endsWith('-label')) map.setLayoutProperty(lid, 'visibility', visible && info.style.labelField ? 'visible' : 'none');
+    else map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
   });
 }
 
@@ -475,8 +465,8 @@ const fnftpOverlay = document.getElementById('fnftp-overlay');
 const lensEl = document.getElementById('place-lens');
 const lensHint = document.getElementById('lens-hint');
 
-let lensPointEntries = []; // { key, coords, el }
-let fnftpEntries = [];     // { coords, el }
+let lensPointEntries = [];
+let fnftpEntries = [];
 
 forwardWheelToMap(lensSvg);
 
@@ -600,7 +590,7 @@ function renderLensFeatures() {
   updateLens();
 }
 
-// FNFTP Pulsating Points (visible across entire map when FNFTP is active; lens reveals name + description)
+// FNFTP Gently Pulsating Points (random staggered pulse timing; lens reveals name + description)
 function renderFnftpPoints() {
   fnftpOverlay.innerHTML = '';
   fnftpEntries = [];
@@ -619,6 +609,9 @@ function renderFnftpPoints() {
       const el = document.createElement('div');
       el.className = 'fnftp-node';
       el.style.setProperty('--fnftp-c', style.pointColor);
+      // Stagger each dot's pulse timing randomly so they ripple organically
+      el.style.setProperty('--pulse-delay', `${-(Math.random() * 2.8).toFixed(2)}s`);
+      el.style.setProperty('--pulse-dur', `${(2.0 + Math.random() * 1.2).toFixed(2)}s`);
 
       const titleField = style.labelField || 'name';
       const titleVal = props[titleField] || props.name || 'FNFTP Point';
@@ -713,7 +706,6 @@ const styleControlsEl = document.getElementById('style-controls');
 function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
   const grp = makeGroup('Labels & Tooltip');
 
-  // Label field selector
   const lblDiv = document.createElement('div'); lblDiv.className = 'field';
   lblDiv.innerHTML = `<label>Point Label Field</label><select>
     <option value="">(None)</option>
@@ -722,13 +714,11 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
   lblDiv.querySelector('select').addEventListener('change', e => { styleObj.labelField = e.target.value; onUpdate(); });
   grp.appendChild(lblDiv);
 
-  // Tooltip enable checkbox
   const ttToggle = document.createElement('label'); ttToggle.className = 'chk-row';
   ttToggle.innerHTML = `<input type="checkbox" ${styleObj.showTooltip ? 'checked' : ''} /> <strong>Enable Attribute Tooltip</strong>`;
   ttToggle.querySelector('input').addEventListener('change', e => { styleObj.showTooltip = e.target.checked; onUpdate(); });
   grp.appendChild(ttToggle);
 
-  // Attribute checkboxes for tooltip
   const attrWrap = document.createElement('div'); attrWrap.className = 'attr-grid';
   propKeys.forEach(k => {
     const pill = document.createElement('label'); pill.className = 'attr-pill';

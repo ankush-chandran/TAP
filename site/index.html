@@ -164,38 +164,38 @@
     .lens-line-group:hover .lens-line-casing { stroke-opacity: 0.92; stroke-width: calc(var(--line-w, 4px) + 5px); }
     .lens-line-group:hover .lens-line-main { stroke-width: calc(var(--line-w, 4px) + 2px); stroke-opacity: 1 !important; }
 
-    /* Zoom-Scaled Point Markers (Place, Studio, Networks) */
+    /* Zoom-Scaled Point Markers (Ring scales with zoom; text card stays crisp & readable) */
     #lens-points-overlay, #fnftp-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
     .place-node {
       position: absolute;
-      transform: translate(-50%, -50%) scale(0.01);
+      transform: translate(-50%, -50%);
       opacity: 0; pointer-events: none; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
-      transition: opacity 0.16s ease-out, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.16s ease-out;
     }
-    .place-node.revealed {
-      pointer-events: auto; opacity: 0.92;
-      transform: translate(-50%, -50%) scale(calc(var(--place-scale-default) * var(--zoom-scale)));
-    }
-    .place-node.revealed:hover {
-      opacity: 1; z-index: 19;
-      transform: translate(-50%, -50%) scale(calc(var(--place-scale-hover) * var(--zoom-scale)));
-    }
+    .place-node.revealed { pointer-events: auto; opacity: 0.94; }
+    .place-node.revealed:hover { opacity: 1; z-index: 19; }
     .place-ring {
       width: 50px; height: 50px; border-radius: 50%; border: 2.5px solid var(--p-color, #0f172a);
       background: rgba(255,255,255,0.92); backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(15,23,42,0.16);
+      transform: scale(calc(var(--place-scale-default) * var(--zoom-scale)));
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s;
     }
-    .place-node:hover .place-ring, .place-node.is-active .place-ring { background: var(--p-color); }
+    .place-node.revealed:hover .place-ring {
+      transform: scale(calc(var(--place-scale-hover) * var(--zoom-scale)));
+      background: var(--p-color);
+    }
+    .place-node.is-active .place-ring { background: var(--p-color); }
     .place-core { width: 13px; height: 13px; border-radius: 50%; background: var(--p-color, #0f172a); }
     .place-node:hover .place-core, .place-node.is-active .place-core { background: #fff; }
     .place-card {
-      margin-top: 5px; padding: 3px 9px; border-radius: 9px; background: rgba(15,23,42,0.92); color: #fff;
+      margin-top: 4px; padding: 4px 10px; border-radius: 9px; background: rgba(15,23,42,0.92); color: #fff;
       font-size: 11px; font-weight: 600; white-space: nowrap; text-align: center;
     }
-    .place-card small { display: block; font-size: 9px; font-weight: 400; color: #cbd5e1; margin-top: 1px; }
+    .place-card small { display: block; font-size: 10px; font-weight: 400; color: #cbd5e1; margin-top: 1px; }
 
-    /* FNFTP Gently Pulsating Points (visible across map when FNFTP is ON, lens reveals attributes) */
+    /* FNFTP Gently Pulsating Points (Dot scales with zoom; tooltip text stays full-size) */
     @keyframes fnftpPulse {
       0%   { transform: scale(1); opacity: 0.72; }
       70%  { transform: scale(2.4); opacity: 0; }
@@ -203,7 +203,7 @@
     }
     .fnftp-node {
       position: absolute;
-      transform: translate(-50%, -50%) scale(var(--zoom-scale));
+      transform: translate(-50%, -50%);
       pointer-events: auto; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
     }
@@ -211,27 +211,28 @@
       position: relative; width: 14px; height: 14px; border-radius: 50%;
       background: var(--fnftp-c, var(--fnftp-dot));
       border: 2px solid #fff; box-shadow: 0 2px 8px rgba(248,113,113,0.45);
+      transform: scale(var(--zoom-scale));
     }
     .fnftp-dot::after {
       content: ''; position: absolute; inset: -3px; border-radius: 50%;
       background: var(--fnftp-c, var(--fnftp-dot));
-      animation: fnftpPulse 2.4s ease-out infinite;
+      animation: fnftpPulse var(--pulse-dur, 2.4s) ease-out var(--pulse-delay, 0s) infinite;
     }
     .fnftp-card {
-      display: none; margin-top: 7px; padding: 6px 10px; border-radius: 10px;
-      background: rgba(15,23,42,0.94); color: #fff; font-size: 11px;
-      max-width: 220px; text-align: left; line-height: 1.35;
-      box-shadow: 0 6px 18px rgba(15,23,42,0.22);
+      display: none; margin-top: 7px; padding: 7px 11px; border-radius: 10px;
+      background: rgba(15,23,42,0.95); color: #fff; font-size: 12px;
+      min-width: 140px; max-width: 240px; text-align: left; line-height: 1.4;
+      box-shadow: 0 6px 18px rgba(15,23,42,0.24);
     }
     .fnftp-node.lensed .fnftp-card { display: block; }
     .fnftp-card .fn-title { font-weight: 700; color: #fecaca; margin-bottom: 2px; }
-    .fnftp-card .fn-attr { font-size: 10px; color: #e2e8f0; }
+    .fnftp-card .fn-attr { font-size: 11px; color: #e2e8f0; }
 
-    /* Neat Attribute Tooltip (shared for Baseline, Place, Networks, Studio) */
+    /* Neat Attribute Tooltip (full-size regardless of map zoom) */
     #attr-tooltip {
       display: none; position: fixed; z-index: 45; pointer-events: none;
       background: rgba(15,23,42,0.95); color: #f8fafc; padding: 8px 12px;
-      border-radius: 10px; font-size: 11px; max-width: 250px; line-height: 1.4;
+      border-radius: 10px; font-size: 12px; max-width: 260px; line-height: 1.45;
       box-shadow: 0 8px 24px rgba(15,23,42,0.24);
     }
     #attr-tooltip .tt-row { margin-bottom: 2px; }
@@ -461,8 +462,7 @@
     </div>
   </div>
 
-  <!-- Bottom Distributed Circular Controls
-       Order: Baseline | Place, Vector, Networks, Studio, View | FNFTP | (Edit-only: Annotate, Add Data) -->
+  <!-- Bottom Distributed Circular Controls -->
   <div id="bottom-dock">
     <div class="orb-wrap">
       <div id="baseline-orbit" class="sub-orbit">
