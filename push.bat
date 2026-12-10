@@ -8,6 +8,11 @@ if not exist "data\scenarios\hydropulse" mkdir "data\scenarios\hydropulse"
 if not exist "data\live" mkdir "data\live"
 if not exist "data\projects" mkdir "data\projects"
 
+echo Scanning data folders and updating layers.json...
+pushd site
+node scripts/scan-data.mjs
+popd
+
 set "MSG=%~1"
 if "%MSG%"=="" set "MSG=Update Atlas data and site"
 

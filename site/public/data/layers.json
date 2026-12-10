@@ -1,29 +1,28 @@
 [
   {
-    "id": "demo-station-anchor",
-    "title": "Mira Road Station Anchor (Sample)",
+    "id": "baseline-mbmc-all-lakes-geojson",
+    "title": "MBMC All Lakes",
     "namespace": "baseline",
+    "studio": null,
     "format": "geojson",
-    "url": "./data/baseline/sample-anchor.geojson",
-    "color": "#0f172a",
-    "source": "Atlas Prototype",
-    "as_of": "2026-12-11",
+    "url": "./data/baseline/MBMC_All Lakes.geojson",
+    "color": "#2563eb",
+    "source": "Atlas Repo (baseline)",
+    "as_of": "2026-12-10",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot"
+  },
+  {
+    "id": "baseline-roads-geojson",
+    "title": "Roads",
+    "namespace": "baseline",
+    "studio": null,
+    "format": "geojson",
+    "url": "./data/baseline/Roads.geojson",
+    "color": "#2563eb",
+    "source": "Atlas Repo (baseline)",
+    "as_of": "2026-12-10",
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot"
   }
-
-  {
-  "id": "mbmc-all-lakes-geojson",
-  "title": "MBMC_All Lakes.geojson",
-  "namespace": "baseline",
-  "format": "geojson",
-  "url": ".data\\baseline\\MBMC_All Lakes.geojson",
-  "color": "#313a4e",
-  "source": "CRDC",
-  "as_of": "2026-12-10",
-  "licence": "CC-BY-4.0",
-  "liveness_tier": "snapshot"
-}
-
 ]
-
