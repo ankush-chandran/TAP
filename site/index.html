@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>The Atlas Project — Mira Road</title>
+  <title>SKLT_The Atlas Project — Mira Road</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap" rel="stylesheet">
   <style>
@@ -11,28 +11,38 @@
     body { overflow: hidden; background: #f6f5f0; color: #1e293b; }
     #map { width: 100vw; height: 100vh; }
 
-    /* Top-Left Brand: T, A, P 3x thicker */
+    /* Top-Left Brand: SKLT_The Atlas Project on one line */
     #brand {
       position: absolute; top: 20px; left: 24px; z-index: 20;
       user-select: none;
     }
     #brand h1 {
-      font-size: 24px; font-weight: 300; letter-spacing: 0.04em;
-      color: #0f172a; line-height: 1.1;
+      font-size: 24px; font-weight: 300; letter-spacing: 0.03em;
+      color: #0f172a; line-height: 1.1; white-space: nowrap;
       text-shadow: 0 1px 12px rgba(246, 245, 240, 0.95);
+    }
+    #brand h1 .sklt-mark {
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      -webkit-text-stroke: 1.3px #0f172a;
     }
     #brand h1 .tap-bold {
       font-weight: 900;
       -webkit-text-stroke: 0.85px #0f172a;
     }
-    #live-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      margin-top: 8px; padding: 4px 10px; border-radius: 999px;
-      background: rgba(255,255,255,0.86); backdrop-filter: blur(8px);
-      border: 1px solid rgba(15,23,42,0.1); font-size: 11px; color: #334155;
+
+    /* Live Millisecond Clock */
+    #ms-clock {
+      display: inline-block;
+      margin-top: 7px; padding: 3px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.85); backdrop-filter: blur(8px);
+      border: 1px solid rgba(15,23,42,0.1);
+      font-size: 11px; font-weight: 600; color: #0f172a;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.05em;
       box-shadow: 0 2px 8px rgba(0,0,0,0.05);
     }
-    .dot-live { width: 7px; height: 7px; border-radius: 50%; background: #16a34a; }
 
     /* Active Studio / Speculative Banner */
     #spec-banner {
@@ -189,11 +199,12 @@
   <div id="map"></div>
   <div id="spec-banner"></div>
   <div id="hover-tip"></div>
+  <span id="live-text" style="display:none;"></span>
 
-  <!-- Top-Left Brand -->
+  <!-- Top-Left Brand: SKLT_The Atlas Project + Millisecond Clock -->
   <div id="brand">
-    <h1><span class="tap-bold">T</span>he <span class="tap-bold">A</span>tlas <span class="tap-bold">P</span>roject</h1>
-    <div id="live-pill"><span class="dot-live"></span><span id="live-text">Loading Mira Road live feed...</span></div>
+    <h1><span class="sklt-mark">SKLT</span>_<span class="tap-bold">T</span>he <span class="tap-bold">A</span>tlas <span class="tap-bold">P</span>roject</h1>
+    <div id="ms-clock">00:00:00.000</div>
   </div>
 
   <!-- Minimalist Right-Side Time Slider (Selected Time -> NOW Timelapse) -->
@@ -241,7 +252,7 @@
   <!-- Popover: Scene Annotations (with Delete) -->
   <div id="pop-anno" class="popover">
     <h3>Scene Annotations <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:8px;">Click <strong>Drop Pin</strong>, then click anywhere on Mira Road. Click any pin or the trash button below to delete.</p>
+    <p style="color:#475569; margin-bottom:8px;">Click <strong>Drop Pin</strong>, then click anywhere on Mira Road. Click any pin or the delete button below to remove it.</p>
     <div class="field"><label>Annotation Label</label><input id="a-title" placeholder="e.g. Missing pedestrian crossing" /></div>
     <div class="field"><label>Description / Provenance Note</label><textarea id="a-note" rows="2" placeholder="Observed during morning peak..."></textarea></div>
     <button id="btn-drop-pin" class="action-btn">📍 Activate Drop Pin Mode</button>
@@ -251,7 +262,7 @@
 
   <!-- Bottom Distributed Circular Controls -->
   <div id="bottom-dock">
-    <!-- 1. VECTOR (Hover shows Sound, Congestion, UHI, Traffic) -->
+    <!-- 1. VECTOR -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb on-sound" data-vec="sound">Sound</button>
@@ -263,13 +274,13 @@
       <span class="orb-label">Vector</span>
     </div>
 
-    <!-- 2. PLACE (Volumetric Focus Areas) -->
+    <!-- 2. PLACE -->
     <div class="orb-wrap">
       <button id="orb-place" class="orb active" title="Toggle Places">◈</button>
       <span class="orb-label">Place</span>
     </div>
 
-    <!-- 3. STUDIO (Hover shows BlueAtlas, Renaturalisation, HydroPulse) -->
+    <!-- 3. STUDIO -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb" data-studio="blueatlas">BlueAtlas</button>
@@ -280,7 +291,7 @@
       <span class="orb-label">Studio</span>
     </div>
 
-    <!-- 4. VIEW (Minimalist circles only — no sliders) -->
+    <!-- 4. VIEW -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb" data-view="ortho">Ortho</button>
@@ -305,6 +316,20 @@
       <span class="orb-label">Add Data</span>
     </div>
   </div>
+
+  <!-- Millisecond Live Clock Script -->
+  <script>
+    (function tickMs() {
+      const el = document.getElementById('ms-clock');
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      const ms = String(d.getMilliseconds()).padStart(3, '0');
+      el.textContent = `${hh}:${mm}:${ss}.${ms}`;
+      requestAnimationFrame(tickMs);
+    })();
+  </script>
 
   <script type="module" src="/src/main.js"></script>
 </body>
