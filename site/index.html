@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SKLT_The Atlas Project — Mira Road</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; }
     body { overflow: hidden; background: #f6f5f0; color: #1e293b; }
     #map { width: 100vw; height: 100vh; }
 
-    /* Top-Left Brand: SKLT_The Atlas Project on one line */
+    /* Top-Left Brand: SKLT_The Atlas Project (half-reduced thickness) */
     #brand {
       position: absolute; top: 20px; left: 24px; z-index: 20;
       user-select: none;
@@ -23,25 +23,40 @@
     }
     #brand h1 .sklt-mark {
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-      font-weight: 900;
+      font-weight: 700;
       letter-spacing: 0.04em;
-      -webkit-text-stroke: 1.3px #0f172a;
+      -webkit-text-stroke: 0.45px #0f172a;
     }
     #brand h1 .tap-bold {
-      font-weight: 900;
-      -webkit-text-stroke: 0.85px #0f172a;
+      font-weight: 700;
+      -webkit-text-stroke: 0.3px #0f172a;
     }
 
-    /* Live Millisecond Clock */
-    #ms-clock {
+    /* Live Clock (to seconds only) */
+    #sec-clock {
       display: inline-block;
       margin-top: 7px; padding: 3px 10px; border-radius: 999px;
       background: rgba(255,255,255,0.85); backdrop-filter: blur(8px);
       border: 1px solid rgba(15,23,42,0.1);
       font-size: 11px; font-weight: 600; color: #0f172a;
       font-variant-numeric: tabular-nums;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+
+    /* Minimalist North Button (rotates with bearing, click to reset North) */
+    #btn-north {
+      position: absolute; top: 64px; right: 16px; z-index: 22;
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 1px solid rgba(15,23,42,0.14);
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(8px);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.08);
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    #btn-north:hover { border-color: #0f172a; transform: scale(1.06); }
+    #north-needle {
+      width: 18px; height: 18px; transition: transform 0.08s linear;
     }
 
     /* Active Studio / Speculative Banner */
@@ -50,6 +65,77 @@
       z-index: 20; background: #0f172a; color: #fff; padding: 5px 14px;
       border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
       box-shadow: 0 4px 14px rgba(15,23,42,0.22);
+    }
+
+    /* Circular Place Discovery Lens (follows cursor when Place is active) */
+    #place-lens {
+      display: none; position: fixed; z-index: 15; pointer-events: none;
+      width: 210px; height: 210px; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      border: 1.5px solid rgba(15,23,42,0.28);
+      background: radial-gradient(circle, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 68%, rgba(15,23,42,0.06) 100%);
+      box-shadow: inset 0 0 24px rgba(255,255,255,0.45), 0 8px 30px rgba(15,23,42,0.08);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #place-lens.warm {
+      border-color: rgba(244, 63, 94, 0.55);
+      box-shadow: inset 0 0 28px rgba(244, 63, 94, 0.12), 0 0 22px rgba(244, 63, 94, 0.18);
+    }
+    #place-lens.locked {
+      border-color: rgba(15, 23, 42, 0.85);
+      border-width: 2px;
+    }
+    #place-lens::before, #place-lens::after {
+      content: ''; position: absolute; background: rgba(15,23,42,0.2);
+    }
+    #place-lens::before { width: 12px; height: 1px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    #place-lens::after  { width: 1px; height: 12px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    #lens-hint {
+      position: absolute; bottom: -22px; left: 50%; transform: translateX(-50%);
+      font-size: 9px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      color: #475569; white-space: nowrap;
+      background: rgba(255,255,255,0.82); padding: 2px 7px; border-radius: 999px;
+    }
+
+    /* Hidden-until-lensed Place Markers */
+    #place-overlay {
+      position: absolute; inset: 0; z-index: 16; pointer-events: none; overflow: hidden;
+    }
+    .place-node {
+      position: absolute; transform: translate(-50%, -50%) scale(0.01);
+      opacity: 0; pointer-events: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center;
+      transition: opacity 0.14s ease-out, transform 0.14s ease-out;
+    }
+    .place-node.revealed { pointer-events: auto; }
+    .place-ring {
+      width: 58px; height: 58px; border-radius: 50%;
+      border: 2.5px solid var(--p-color, #0f172a);
+      background: rgba(255,255,255,0.88); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.18);
+      transition: transform 0.18s, background 0.18s;
+    }
+    .place-node:hover .place-ring { transform: scale(1.12); background: var(--p-color); }
+    .place-core {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--p-color, #0f172a);
+      transition: background 0.18s;
+    }
+    .place-node:hover .place-core { background: #fff; }
+    .place-node.is-active .place-ring {
+      background: var(--p-color);
+      box-shadow: 0 0 0 6px rgba(15,23,42,0.12), 0 8px 24px rgba(15,23,42,0.24);
+    }
+    .place-node.is-active .place-core { background: #fff; }
+    .place-card {
+      margin-top: 6px; padding: 4px 10px; border-radius: 10px;
+      background: rgba(15,23,42,0.92); color: #fff;
+      font-size: 11px; font-weight: 600; white-space: nowrap; text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .place-card small {
+      display: block; font-size: 9px; font-weight: 400; color: #cbd5e1; margin-top: 1px;
     }
 
     /* Minimalist Right-Side Time Slider + NOW + Play + Toggle */
@@ -93,9 +179,7 @@
       position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
       z-index: 25; display: flex; align-items: flex-end; gap: 24px;
     }
-    .orb-wrap {
-      position: relative; display: flex; flex-direction: column; align-items: center;
-    }
+    .orb-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
     .orb {
       width: 50px; height: 50px; border-radius: 50%;
       border: 1.5px solid rgba(15,23,42,0.14);
@@ -113,13 +197,13 @@
       white-space: nowrap; pointer-events: none;
     }
 
-    /* Hover Sub-Circles (for Vector, Studio, View) */
+    /* Hover Sub-Circles */
     .sub-orbit {
       position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) translateY(8px);
       padding-bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
       opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease;
     }
-    .orb-wrap:hover .sub-orbit, .orb-wrap.menu-open .sub-orbit {
+    .orb-wrap:hover .sub-orbit {
       opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0);
     }
     .sub-orb {
@@ -177,13 +261,6 @@
       padding: 3px 7px; font-size: 10px; font-weight: 700; cursor: pointer;
     }
     .del-btn:hover { background: #dc2626; color: #fff; }
-
-    /* Hover Tooltip & Map Annotation Markers */
-    #hover-tip {
-      display: none; position: absolute; z-index: 40; pointer-events: none;
-      background: rgba(15,23,42,0.92); color: #fff; padding: 8px 12px;
-      border-radius: 8px; font-size: 11px; max-width: 220px; line-height: 1.4;
-    }
     .anno-pin {
       background: #0f172a; color: #fff; padding: 4px 9px; border-radius: 999px;
       font-size: 11px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.25);
@@ -193,21 +270,35 @@
       margin-top: 6px; background: #dc2626; color: #fff; border: none;
       border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: 600; cursor: pointer;
     }
+    #hover-tip {
+      display: none; position: absolute; z-index: 40; pointer-events: none;
+      background: rgba(15,23,42,0.92); color: #fff; padding: 8px 12px;
+      border-radius: 8px; font-size: 11px; max-width: 220px; line-height: 1.4;
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
+  <div id="place-overlay"></div>
+  <div id="place-lens"><span id="lens-hint">Sweep to discover places</span></div>
   <div id="spec-banner"></div>
   <div id="hover-tip"></div>
-  <span id="live-text" style="display:none;"></span>
 
-  <!-- Top-Left Brand: SKLT_The Atlas Project + Millisecond Clock -->
+  <!-- Top-Left Brand: SKLT_The Atlas Project + Seconds Clock -->
   <div id="brand">
     <h1><span class="sklt-mark">SKLT</span>_<span class="tap-bold">T</span>he <span class="tap-bold">A</span>tlas <span class="tap-bold">P</span>roject</h1>
-    <div id="ms-clock">00:00:00.000</div>
+    <div id="sec-clock">00:00:00</div>
   </div>
 
-  <!-- Minimalist Right-Side Time Slider (Selected Time -> NOW Timelapse) -->
+  <!-- Minimalist North Button -->
+  <button id="btn-north" title="Reset North">
+    <svg id="north-needle" viewBox="0 0 24 24" fill="none">
+      <polygon points="12,2 16,12 12,10 8,12" fill="#e11d48" />
+      <polygon points="12,22 16,12 12,14 8,12" fill="#94a3b8" />
+    </svg>
+  </button>
+
+  <!-- Minimalist Right-Side Time Slider -->
   <div id="time-rail" class="open">
     <span id="clock-readout">09:00</span>
     <button id="btn-now" title="Snap to Current Real Time">NOW</button>
@@ -216,9 +307,9 @@
   </div>
   <button id="time-toggle-btn" title="Toggle Time Slider">⏱</button>
 
-  <!-- Popover: Add Data to Database -->
+  <!-- Popover: Add Data to GitHub Repo Database -->
   <div id="pop-data" class="popover">
-    <h3>Add Data to Atlas Database <button class="close-x" data-close>✕</button></h3>
+    <h3>Add Data to Repo Database <button class="close-x" data-close>✕</button></h3>
     <div class="field">
       <label>Preview Local GeoJSON File on Map (Instant)</label>
       <input id="file-geojson" type="file" accept=".geojson,.json" />
@@ -231,33 +322,34 @@
       <select id="d-tier">
         <option value="baseline|snapshot">Baseline — Snapshot (Dated Survey/Scan)</option>
         <option value="live|live-ish">Live — Live-ish (Periodic Update)</option>
-        <option value="scenarios|simulated">Vector — Simulated Snapshot (Time-Series)</option>
-        <option value="scenarios|speculative">Studio — Speculative (BlueAtlas / Renat / HydroPulse)</option>
+        <option value="scenarios|simulated">Vector — Simulated Snapshot</option>
+        <option value="scenarios|speculative">Studio — Speculative</option>
       </select>
     </div>
     <div class="field">
       <label>Asset Format</label>
       <select id="d-format">
-        <option value="pmtiles">Vector (PMTiles / GeoJSON from SHP/KML)</option>
-        <option value="gaussian-splat">3D Gaussian Splat (.spz / .sog from PLY)</option>
-        <option value="3d-tiles">3D Mesh / Model (glTF / 3D Tiles from OBJ)</option>
-        <option value="copc">Point Cloud (COPC / Potree from LAS/LAZ)</option>
+        <option value="geojson">GeoJSON (Exported from SHP / KML)</option>
+        <option value="pmtiles">PMTiles (Large Vector)</option>
+        <option value="gaussian-splat">3D Gaussian Splat (.spz / .sog)</option>
+        <option value="3d-tiles">3D Mesh (glTF / 3D Tiles)</option>
       </select>
     </div>
-    <div class="field"><label>Hosted URL (Repo path or R2 link)</label><input id="d-url" placeholder="./data/baseline/my-layer.geojson" /></div>
-    <button id="btn-gen-meta" class="action-btn">Generate Database Entry JSON</button>
+    <div class="field"><label>Repo Path (inside site/public/)</label><input id="d-url" placeholder="./data/baseline/my-layer.geojson" /></div>
+    <div class="field"><label>Layer Color</label><input id="d-color" type="color" value="#2563eb" /></div>
+    <button id="btn-gen-meta" class="action-btn">Copy JSON for data/layers.json</button>
     <pre id="meta-out" class="code-out"></pre>
   </div>
 
-  <!-- Popover: Scene Annotations (with Delete) -->
+  <!-- Popover: Scene Annotations (Auto-loaded from data/annotations.json) -->
   <div id="pop-anno" class="popover">
     <h3>Scene Annotations <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:8px;">Click <strong>Drop Pin</strong>, then click anywhere on Mira Road. Click any pin or the delete button below to remove it.</p>
+    <p style="color:#475569; margin-bottom:8px;">Drop pins on Mira Road, delete anytime, then copy JSON into <code>site/public/data/annotations.json</code> to save permanently.</p>
     <div class="field"><label>Annotation Label</label><input id="a-title" placeholder="e.g. Missing pedestrian crossing" /></div>
     <div class="field"><label>Description / Provenance Note</label><textarea id="a-note" rows="2" placeholder="Observed during morning peak..."></textarea></div>
     <button id="btn-drop-pin" class="action-btn">📍 Activate Drop Pin Mode</button>
     <div id="anno-list"></div>
-    <button id="btn-export-anno" class="action-btn" style="background:#475569;">Copy All Annotations JSON</button>
+    <button id="btn-export-anno" class="action-btn" style="background:#475569;">Copy JSON for data/annotations.json</button>
   </div>
 
   <!-- Bottom Distributed Circular Controls -->
@@ -274,9 +366,9 @@
       <span class="orb-label">Vector</span>
     </div>
 
-    <!-- 2. PLACE -->
+    <!-- 2. PLACE (Discovery Lens) -->
     <div class="orb-wrap">
-      <button id="orb-place" class="orb active" title="Toggle Places">◈</button>
+      <button id="orb-place" class="orb" title="Activate Place Discovery Lens">◈</button>
       <span class="orb-label">Place</span>
     </div>
 
@@ -312,23 +404,22 @@
 
     <!-- 6. ADD DATA -->
     <div class="orb-wrap">
-      <button id="orb-data" class="orb" title="Add New Data to Database">＋</button>
+      <button id="orb-data" class="orb" title="Add New Data to Repo Database">＋</button>
       <span class="orb-label">Add Data</span>
     </div>
   </div>
 
-  <!-- Millisecond Live Clock Script -->
+  <!-- Live Seconds Clock -->
   <script>
-    (function tickMs() {
-      const el = document.getElementById('ms-clock');
+    function updateSecClock() {
       const d = new Date();
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
       const ss = String(d.getSeconds()).padStart(2, '0');
-      const ms = String(d.getMilliseconds()).padStart(3, '0');
-      el.textContent = `${hh}:${mm}:${ss}.${ms}`;
-      requestAnimationFrame(tickMs);
-    })();
+      document.getElementById('sec-clock').textContent = `${hh}:${mm}:${ss}`;
+    }
+    updateSecClock();
+    setInterval(updateSecClock, 1000);
   </script>
 
   <script type="module" src="/src/main.js"></script>

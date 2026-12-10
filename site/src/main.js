@@ -5,7 +5,7 @@ import { IconLayer, PolygonLayer, LineLayer } from '@deck.gl/layers';
 import { GaussianSplatControl } from 'maplibre-gl-splat';
 
 // =========================================================
-// 1. MAP + LIGHT ARCHITECTURAL SKETCH STYLE
+// 1. MAP + LIGHT ARCHITECTURAL SKETCH STYLE + NORTH BUTTON
 // =========================================================
 const map = new maplibregl.Map({
   container: 'map',
@@ -20,39 +20,41 @@ const map = new maplibregl.Map({
 const splatControl = new GaussianSplatControl({ collapsed: true, title: 'Gaussian Splats (3DGS)' });
 map.addControl(splatControl, 'top-right');
 
-// Studio placeholder GeoJSONs (swap these URLs for your real shapefiles exported as GeoJSON)
+// Minimalist North Button: rotates live with map bearing, resets to North on click
+const northNeedle = document.getElementById('north-needle');
+function syncNorthNeedle() {
+  northNeedle.style.transform = `rotate(${-map.getBearing()}deg)`;
+}
+map.on('rotate', syncNorthNeedle);
+map.on('load', syncNorthNeedle);
+document.getElementById('btn-north').addEventListener('click', () => {
+  map.easeTo({ bearing: 0, duration: 500 });
+});
+
+// Studio placeholder GeoJSONs (replace with your own shapefiles exported as GeoJSON)
 const STUDIO_DATA = {
   blueatlas: {
-    label: 'BlueAtlas (Water & Creek Systems)',
+    label: 'BlueAtlas',
     color: '#0284c7',
     geojson: {
       type: 'FeatureCollection',
-      features: [{
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] }
-      }]
+      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } }]
     }
   },
   renaturalisation: {
-    label: 'Renaturalisation (Green Spines & Canopy)',
+    label: 'Renaturalisation',
     color: '#16a34a',
     geojson: {
       type: 'FeatureCollection',
-      features: [{
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] }
-      }]
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } }]
     }
   },
   hydropulse: {
-    label: 'HydroPulse (Stormwater & Runoff Corridors)',
+    label: 'HydroPulse',
     color: '#0d9488',
     geojson: {
       type: 'FeatureCollection',
-      features: [{
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] }
-      }]
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } }]
     }
   }
 };
@@ -86,57 +88,63 @@ map.on('style.load', () => {
     } catch { /* ignore */ }
   }
 
-  // Register Studio layers (all hidden initially)
   Object.entries(STUDIO_DATA).forEach(([key, cfg]) => {
     map.addSource(`studio-${key}`, { type: 'geojson', data: cfg.geojson });
-    map.addLayer({
-      id: `studio-${key}-fill`,
-      type: 'fill',
-      source: `studio-${key}`,
-      layout: { visibility: 'none' },
-      paint: { 'fill-color': cfg.color, 'fill-opacity': 0.25 }
-    });
-    map.addLayer({
-      id: `studio-${key}-line`,
-      type: 'line',
-      source: `studio-${key}`,
-      layout: { visibility: 'none', 'line-cap': 'round' },
-      paint: { 'line-color': cfg.color, 'line-width': 6, 'line-opacity': 0.85 }
-    });
+    map.addLayer({ id: `studio-${key}-fill`, type: 'fill', source: `studio-${key}`, layout: { visibility: 'none' }, paint: { 'fill-color': cfg.color, 'fill-opacity': 0.25 } });
+    map.addLayer({ id: `studio-${key}-line`, type: 'line', source: `studio-${key}`, layout: { visibility: 'none', 'line-cap': 'round' }, paint: { 'line-color': cfg.color, 'line-width': 6, 'line-opacity': 0.85 } });
   });
+
+  loadRepoLayers();
+  loadRepoAnnotations();
 });
 
 // =========================================================
-// 2. LIVE WEATHER & AQI (Open-Meteo)
+// 2. AUTO-LOAD GEOJSON LAYERS FROM site/public/data/layers.json
 // =========================================================
-async function loadLive() {
-  const el = document.getElementById('live-text');
+async function loadRepoLayers() {
   try {
-    const [wRes, aRes] = await Promise.all([
-      fetch('https://api.open-meteo.com/v1/forecast?latitude=19.2813&longitude=72.8562&current=temperature_2m'),
-      fetch('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=19.2813&longitude=72.8562&current=european_aqi')
-    ]);
-    const w = await wRes.json();
-    const a = await aRes.json();
-    const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    el.textContent = `LIVE · ${w.current.temperature_2m}°C · AQI ${a.current.european_aqi} · Open-Meteo (${t})`;
-  } catch {
-    el.textContent = 'LIVE · Open-Meteo offline';
-  }
+    const res = await fetch('./data/layers.json');
+    if (!res.ok) return;
+    const registry = await res.json();
+    for (const item of registry) {
+      if (item.format !== 'geojson' || !item.url) continue;
+      try {
+        const gRes = await fetch(item.url);
+        if (!gRes.ok) continue;
+        const geojson = await gRes.json();
+        const srcId = `repo-${item.id}`;
+        if (map.getSource(srcId)) continue;
+        const color = item.color || '#2563eb';
+        map.addSource(srcId, { type: 'geojson', data: geojson });
+        map.addLayer({ id: `${srcId}-fill`, type: 'fill', source: srcId, paint: { 'fill-color': color, 'fill-opacity': 0.28 } });
+        map.addLayer({ id: `${srcId}-line`, type: 'line', source: srcId, paint: { 'line-color': color, 'line-width': 2.5 } });
+        map.addLayer({ id: `${srcId}-pt`, type: 'circle', source: srcId, paint: { 'circle-radius': 5, 'circle-color': color, 'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff' } });
+
+        // Provenance popup on click (per White Paper v0.1)
+        [`${srcId}-fill`, `${srcId}-line`, `${srcId}-pt`].forEach(lid => {
+          map.on('click', lid, e => {
+            new maplibregl.Popup()
+              .setLngLat(e.lngLat)
+              .setHTML(`<strong>${item.title}</strong><br/><small>Source: ${item.source} · As of: ${item.as_of}<br/>Tier: ${item.liveness_tier} · ${item.licence}</small>`)
+              .addTo(map);
+          });
+        });
+      } catch { /* skip missing sample file silently */ }
+    }
+  } catch { /* no layers.json yet */ }
 }
-loadLive();
 
 // =========================================================
-// 3. SOFT SMOKY/MISTY PARTICLE TEXTURE (Generated in-browser)
+// 3. ORGANIC CITY-ACTIVITY MIST PARTICLES (Corridor-Hugging)
 // =========================================================
 function createMistSprite() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 64;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0.0, 'rgba(255,255,255,0.9)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
-  g.addColorStop(0.7, 'rgba(255,255,255,0.08)');
+  g.addColorStop(0.0, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.32)');
+  g.addColorStop(0.65, 'rgba(255,255,255,0.07)');
   g.addColorStop(1.0, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
@@ -145,54 +153,82 @@ function createMistSprite() {
 const MIST_ATLAS = createMistSprite();
 const MIST_MAPPING = { mist: { x: 0, y: 0, width: 64, height: 64, mask: true } };
 
-// =========================================================
-// 4. VECTOR SNAPSHOT DATASETS (Sound, Congestion, UHI, Traffic)
-// =========================================================
+// True seeded PRNG (Mulberry32) + Gaussian distribution so there is ZERO geometric patterning
+function mulberry32(seed) {
+  return function () {
+    let t = (seed += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gaussian(rand) {
+  const u = Math.max(1e-6, rand());
+  const v = rand();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+// Real Mira Road urban corridors (Station Spine, Mira-Bhayandar Rd, WEH, Shanti Park, Creek)
+const CORRIDORS = {
+  rail:    [[72.8548, 19.2710], [72.8562, 19.2813], [72.8580, 19.2930]],
+  mbRoad:  [[72.8562, 19.2813], [72.8630, 19.2845], [72.8695, 19.2880], [72.8755, 19.2925]],
+  weh:     [[72.8742, 19.2685], [72.8762, 19.2795], [72.8780, 19.2915], [72.8805, 19.3010]],
+  shanti:  [[72.8562, 19.2813], [72.8615, 19.2790], [72.8665, 19.2775], [72.8720, 19.2765]],
+  kanakia: [[72.8650, 19.2855], [72.8700, 19.2820], [72.8755, 19.2800]]
+};
+
+function sampleCorridor(line, rand, spreadDeg) {
+  const seg = Math.floor(rand() * (line.length - 1));
+  const t = rand();
+  const a = line[seg], b = line[seg + 1];
+  return [
+    a[0] + (b[0] - a[0]) * t + gaussian(rand) * spreadDeg,
+    a[1] + (b[1] - a[1]) * t + gaussian(rand) * spreadDeg
+  ];
+}
+
 const VECTOR_CONFIGS = {
   sound: {
     color: [234, 88, 12],
-    hotspots: [[72.8562, 19.2813], [72.8635, 19.2782], [72.8680, 19.2865]],
-    curve: h => 0.25 + 0.75 * Math.exp(-Math.pow((h - 18) / 5.5, 2))
+    corridors: [CORRIDORS.rail, CORRIDORS.shanti, CORRIDORS.mbRoad],
+    curve: h => 0.2 + 0.8 * Math.exp(-Math.pow((h - 18.5) / 5.2, 2))
   },
   congestion: {
     color: [220, 38, 38],
-    hotspots: [[72.8765, 19.2805], [72.8575, 19.2816], [72.8755, 19.2915]],
-    curve: h => 0.15 + 0.85 * Math.max(Math.exp(-Math.pow((h - 9) / 2.2, 2)), Math.exp(-Math.pow((h - 19) / 2.4, 2)))
+    corridors: [CORRIDORS.weh, CORRIDORS.mbRoad, CORRIDORS.kanakia],
+    curve: h => 0.12 + 0.88 * Math.max(Math.exp(-Math.pow((h - 9) / 2.1, 2)), Math.exp(-Math.pow((h - 19) / 2.3, 2)))
   },
   uhi: {
     color: [217, 119, 6],
-    hotspots: [[72.8720, 19.2840], [72.8620, 19.2830], [72.8690, 19.2770]],
-    curve: h => 0.12 + 0.88 * Math.exp(-Math.pow((h - 14.5) / 3.4, 2))
+    corridors: [CORRIDORS.weh, CORRIDORS.kanakia, CORRIDORS.shanti],
+    curve: h => 0.1 + 0.9 * Math.exp(-Math.pow((h - 14.5) / 3.3, 2))
   },
   traffic: {
     color: [37, 99, 235],
-    hotspots: [[72.8758, 19.2750], [72.8660, 19.2855], [72.8565, 19.2815]],
-    curve: h => 0.2 + 0.8 * Math.max(Math.exp(-Math.pow((h - 8.5) / 2.5, 2)), Math.exp(-Math.pow((h - 18.5) / 2.8, 2)))
+    corridors: [CORRIDORS.weh, CORRIDORS.mbRoad, CORRIDORS.shanti],
+    curve: h => 0.15 + 0.85 * Math.max(Math.exp(-Math.pow((h - 8.5) / 2.4, 2)), Math.exp(-Math.pow((h - 18.5) / 2.7, 2)))
   }
 };
 
-// Generate 450 tiny deterministic snapshot particles per vector
+// Build 550 organic, non-geometric mist specks per vector
 const VECTOR_PARTICLES = {};
 Object.entries(VECTOR_CONFIGS).forEach(([key, cfg], vIdx) => {
-  VECTOR_PARTICLES[key] = Array.from({ length: 450 }, (_, i) => {
-    const s1 = Math.sin((i + vIdx * 500) * 12.9898) * 43758.5453;
-    const s2 = Math.sin((i + vIdx * 500) * 78.233) * 43758.5453;
-    const rx = s1 - Math.floor(s1);
-    const ry = s2 - Math.floor(s2);
-    const spot = cfg.hotspots[i % cfg.hotspots.length];
-    // Dispersed home position across Mira Road + tight cluster position near hotspot
-    const homeLon = 72.844 + rx * 0.039;
-    const homeLat = 19.268 + ry * 0.032;
-    const angle = rx * Math.PI * 2;
-    const spread = 0.001 + ry * 0.0055;
-    const peakLon = spot[0] + Math.cos(angle) * spread;
-    const peakLat = spot[1] + Math.sin(angle) * spread;
-    return { homeLon, homeLat, peakLon, peakLat, weight: 0.6 + rx * 0.6 };
+  const rand = mulberry32(918273 + vIdx * 7919);
+  VECTOR_PARTICLES[key] = Array.from({ length: 550 }, () => {
+    const corr = cfg.corridors[Math.floor(rand() * cfg.corridors.length)];
+    // Off-peak: gently diffused across surrounding neighbourhood fabric
+    const [offLon, offLat] = sampleCorridor(corr, rand, 0.0042);
+    // Peak: concentrated tightly along the active urban corridor/nodes
+    const [peakLon, peakLat] = sampleCorridor(corr, rand, 0.0011);
+    // Skewed organic size: mostly tiny fine mist + occasional soft wisp
+    const sizeWeight = 0.45 + Math.pow(rand(), 2.2) * 1.45;
+    const alphaWeight = 0.35 + rand() * 0.65;
+    return { offLon, offLat, peakLon, peakLat, sizeWeight, alphaWeight };
   });
 });
 
 // =========================================================
-// 5. PLACES (Volumetric Focus Areas) & EXPLODED SPLIT AXO BUILDING
+// 4. PLACES (Discovery Lens Game — Never Hides Other Places)
 // =========================================================
 const PLACES = [
   {
@@ -200,48 +236,40 @@ const PLACES = [
     name: 'Mira Road Station Spine',
     viewType: 'split',
     viewLabel: 'Exploded Split Axonometric',
-    desc: 'Station interchange building — click to explode floors.',
-    color: [244, 63, 94],
-    baseHeight: 85,
-    camera: { center: [72.8568, 19.2813], zoom: 17.2, pitch: 58, bearing: -40 },
-    polygon: [[72.8554, 19.2804], [72.8582, 19.2804], [72.8582, 19.2822], [72.8554, 19.2822]]
+    color: '#f43f5e',
+    coords: [72.8568, 19.2813],
+    camera: { center: [72.8568, 19.2813], zoom: 17.3, pitch: 58, bearing: -40 }
   },
   {
     id: 'place-weh',
     name: 'Kashimira Highway Node',
     viewType: 'ortho',
     viewLabel: 'Ortho Top View',
-    desc: 'Arterial congestion, UHI & noise hotspot.',
-    color: [245, 158, 11],
-    baseHeight: 75,
-    camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 },
-    polygon: [[72.8746, 19.2792], [72.8784, 19.2792], [72.8784, 19.2818], [72.8746, 19.2818]]
+    color: '#f59e0b',
+    coords: [72.8765, 19.2805],
+    camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 }
   },
   {
     id: 'place-splat',
     name: 'Shanti Park 3D Scan Zone',
     viewType: 'splat',
     viewLabel: 'Gaussian Splat Viewer',
-    desc: 'Photogrammetry & 3DGS capture zone.',
-    color: [139, 92, 246],
-    baseHeight: 95,
-    camera: { center: [72.8645, 19.2782], zoom: 17.2, pitch: 66, bearing: 25 },
-    polygon: [[72.8632, 19.2772], [72.8658, 19.2772], [72.8658, 19.2792], [72.8632, 19.2792]]
+    color: '#8b5cf6',
+    coords: [72.8645, 19.2782],
+    camera: { center: [72.8645, 19.2782], zoom: 17.2, pitch: 66, bearing: 25 }
   },
   {
     id: 'place-creek',
     name: 'Creek & Mangrove Edge',
     viewType: 'axo',
     viewLabel: 'Axonometric View',
-    desc: 'Ecological cooling corridor & BlueAtlas pilot.',
-    color: [20, 184, 166],
-    baseHeight: 65,
-    camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 },
-    polygon: [[72.8462, 19.2848], [72.8508, 19.2848], [72.8508, 19.2882], [72.8462, 19.2882]]
+    color: '#14b8a6',
+    coords: [72.8485, 19.2865],
+    camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 }
   }
 ];
 
-// Architectural Split Axonometric: 6-floor exploded building model at Station Spine
+// Architectural Exploded-Floor Split Axonometric Building (only shows when Station Spine / Split Axo is active)
 const SPLIT_FOOTPRINT = [
   [72.8563, 19.2809], [72.8573, 19.2809], [72.8573, 19.2817], [72.8563, 19.2817]
 ];
@@ -255,7 +283,7 @@ const SPLIT_FLOORS = [
 ];
 
 // =========================================================
-// 6. STATE & DECK.GL STATIC-SNAPSHOT RENDERER
+// 5. STATE & PLACE DISCOVERY LENS ENGINE
 // =========================================================
 const deckOverlay = new MapboxOverlay({ interleaved: false, layers: [] });
 map.addControl(deckOverlay);
@@ -264,7 +292,6 @@ function getNowHour() {
   const d = new Date();
   return Number((d.getHours() + d.getMinutes() / 60).toFixed(2));
 }
-
 function formatHour(h) {
   const hrs = Math.floor(h) % 24;
   const mins = Math.round((h - Math.floor(h)) * 60) % 60;
@@ -277,20 +304,121 @@ const state = {
   viewMode: 'axo',
   showVectors: true,
   activeVectors: new Set(['sound', 'congestion']),
-  showPlaces: true,
+  placeLensActive: false,
+  activePlaceId: null,
   activeStudios: new Set(),
-  hoveredPlaceId: null
+  mouseX: -999,
+  mouseY: -999
 };
 
-// Re-renders deck.gl ONLY when state changes (no idle jittering!)
+// Build Place DOM nodes inside #place-overlay
+const placeOverlay = document.getElementById('place-overlay');
+const lensEl = document.getElementById('place-lens');
+const lensHint = document.getElementById('lens-hint');
+const placeNodes = new Map();
+
+PLACES.forEach(p => {
+  const el = document.createElement('div');
+  el.className = 'place-node';
+  el.style.setProperty('--p-color', p.color);
+  el.innerHTML = `
+    <div class="place-ring"><div class="place-core"></div></div>
+    <div class="place-card">${p.name}<small>${p.viewLabel}</small></div>
+  `;
+  el.addEventListener('click', ev => {
+    ev.stopPropagation();
+    enterPlace(p);
+  });
+  placeOverlay.appendChild(el);
+  placeNodes.set(p.id, el);
+});
+
+function enterPlace(place) {
+  // Entering a new Place automatically resets the previous Place back to normal
+  // while keeping ALL other Places discoverable through the lens!
+  state.activePlaceId = place.id;
+  setViewMode(place.viewType, place.camera);
+  updatePlaceLens();
+}
+
+function updatePlaceLens() {
+  lensEl.style.display = state.placeLensActive ? 'block' : 'none';
+  if (state.placeLensActive) {
+    lensEl.style.left = `${state.mouseX}px`;
+    lensEl.style.top = `${state.mouseY}px`;
+  }
+
+  let closestDist = Infinity;
+  let foundInside = false;
+
+  PLACES.forEach(p => {
+    const node = placeNodes.get(p.id);
+    const pt = map.project(p.coords);
+    node.style.left = `${pt.x}px`;
+    node.style.top = `${pt.y}px`;
+
+    const isActive = state.activePlaceId === p.id;
+    node.classList.toggle('is-active', isActive);
+
+    if (!state.placeLensActive) {
+      node.style.opacity = '0';
+      node.style.transform = 'translate(-50%, -50%) scale(0.01)';
+      node.classList.remove('revealed');
+      return;
+    }
+
+    const dx = pt.x - state.mouseX;
+    const dy = pt.y - state.mouseY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < closestDist) closestDist = dist;
+
+    const LENS_RADIUS = 115;
+    if (dist < LENS_RADIUS || isActive) {
+      // Scale smoothly like seeing through a magnifying lens
+      const proximity = dist < LENS_RADIUS ? Math.max(0, 1 - dist / LENS_RADIUS) : 0.45;
+      const scale = isActive && dist >= LENS_RADIUS ? 0.72 : (0.55 + 0.55 * proximity);
+      node.style.opacity = isActive && dist >= LENS_RADIUS ? '0.8' : String(Math.min(1, 0.35 + proximity * 0.9));
+      node.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+      node.classList.add('revealed');
+      if (dist < LENS_RADIUS) foundInside = true;
+    } else {
+      node.style.opacity = '0';
+      node.style.transform = 'translate(-50%, -50%) scale(0.01)';
+      node.classList.remove('revealed');
+    }
+  });
+
+  if (state.placeLensActive) {
+    lensEl.classList.toggle('locked', foundInside);
+    lensEl.classList.toggle('warm', !foundInside && closestDist < 260);
+    lensHint.textContent = foundInside
+      ? 'Click to enter place'
+      : closestDist < 260
+        ? 'Getting closer...'
+        : 'Sweep to discover places';
+  }
+}
+
+window.addEventListener('mousemove', e => {
+  state.mouseX = e.clientX;
+  state.mouseY = e.clientY;
+  if (state.placeLensActive) updatePlaceLens();
+});
+map.on('move', () => {
+  if (state.placeLensActive) updatePlaceLens();
+});
+
+// =========================================================
+// 6. DECK.GL RENDERER (Organic Mist + Exploded Split Axo)
+// =========================================================
 function updateDeck(smoothMs = 450) {
   const layers = [];
 
-  // A. Smoky/Misty Vector Snapshot Particles
+  // A. Organic Smoky/Misty Vector Snapshot Particles
   if (state.showVectors) {
     state.activeVectors.forEach(vecKey => {
       const cfg = VECTOR_CONFIGS[vecKey];
-      const intensity = cfg.curve(state.hour); // 0..1 at selected time
+      const intensity = cfg.curve(state.hour);
       layers.push(new IconLayer({
         id: `vec-mist-${vecKey}`,
         data: VECTOR_PARTICLES[vecKey],
@@ -299,11 +427,11 @@ function updateDeck(smoothMs = 450) {
         getIcon: () => 'mist',
         sizeUnits: 'pixels',
         getPosition: d => [
-          d.homeLon + (d.peakLon - d.homeLon) * intensity,
-          d.homeLat + (d.peakLat - d.homeLat) * intensity
+          d.offLon + (d.peakLon - d.offLon) * intensity,
+          d.offLat + (d.peakLat - d.offLat) * intensity
         ],
-        getSize: d => (8 + 14 * intensity) * d.weight,
-        getColor: d => [...cfg.color, Math.round((16 + 72 * intensity) * d.weight)],
+        getSize: d => (6 + 13 * intensity) * d.sizeWeight,
+        getColor: d => [...cfg.color, Math.round((12 + 64 * intensity) * d.alphaWeight)],
         transitions: smoothMs > 0 ? {
           getPosition: smoothMs,
           getSize: smoothMs,
@@ -318,53 +446,10 @@ function updateDeck(smoothMs = 450) {
     });
   }
 
-  // B. Volumetric Places (hover animates height & opacity)
-  if (state.showPlaces && state.viewMode !== 'split') {
-    layers.push(new PolygonLayer({
-      id: 'places-layer',
-      data: PLACES,
-      extruded: true,
-      wireframe: true,
-      pickable: true,
-      getPolygon: d => d.polygon,
-      getElevation: d => d.id === state.hoveredPlaceId ? d.baseHeight * 1.9 : d.baseHeight,
-      getFillColor: d => [...d.color, d.id === state.hoveredPlaceId ? 210 : 120],
-      getLineColor: d => [...d.color, 255],
-      lineWidthMinPixels: 2,
-      transitions: { getElevation: 280, getFillColor: 220 },
-      onHover: info => {
-        const tip = document.getElementById('hover-tip');
-        const nextId = info.object ? info.object.id : null;
-        if (nextId !== state.hoveredPlaceId) {
-          state.hoveredPlaceId = nextId;
-          updateDeck(0);
-        }
-        if (info.object) {
-          map.getCanvas().style.cursor = 'pointer';
-          tip.style.display = 'block';
-          tip.style.left = `${info.x + 14}px`;
-          tip.style.top = `${info.y + 14}px`;
-          tip.innerHTML = `<strong>${info.object.name}</strong><br/>${info.object.desc}<br/><span style="color:#93c5fd;">Click → ${info.object.viewLabel}</span>`;
-        } else {
-          map.getCanvas().style.cursor = '';
-          tip.style.display = 'none';
-        }
-      },
-      onClick: info => {
-        if (info.object) setViewMode(info.object.viewType, info.object.camera);
-      },
-      updateTriggers: {
-        getElevation: [state.hoveredPlaceId],
-        getFillColor: [state.hoveredPlaceId]
-      }
-    }));
-  }
-
-  // C. Architectural Exploded-Floor Split Axonometric Building
+  // B. Architectural Exploded-Floor Split Axonometric Building
   if (state.viewMode === 'split') {
     const floorData = SPLIT_FLOORS.map((f, idx) => ({
       ...f,
-      z: idx * 24, // vertical separation between floating floor plates
       polygon: SPLIT_FOOTPRINT.map(([lng, lat]) => [lng, lat, idx * 24])
     }));
     const guideLines = SPLIT_FOOTPRINT.map(([lng, lat]) => ({
@@ -388,7 +473,7 @@ function updateDeck(smoothMs = 450) {
       wireframe: true,
       pickable: true,
       getPolygon: d => d.polygon,
-      getElevation: 3.2, // crisp architectural floor slab thickness
+      getElevation: 3.2,
       getFillColor: d => d.color,
       getLineColor: [15, 23, 42, 220],
       lineWidthMinPixels: 1.5,
@@ -408,8 +493,6 @@ function updateDeck(smoothMs = 450) {
 
   deckOverlay.setProps({ layers });
 }
-
-// Initial render
 updateDeck(0);
 
 // =========================================================
@@ -423,8 +506,7 @@ const playBtn = document.getElementById('btn-play');
 function syncClockUI() {
   slider.value = state.hour;
   clockEl.textContent = formatHour(state.hour);
-  const isNearNow = Math.abs(state.hour - getNowHour()) < 0.2;
-  nowBtn.classList.toggle('is-now', isNearNow);
+  nowBtn.classList.toggle('is-now', Math.abs(state.hour - getNowHour()) < 0.2);
 }
 
 slider.addEventListener('input', e => {
@@ -433,7 +515,7 @@ slider.addEventListener('input', e => {
   playBtn.textContent = '▶';
   state.hour = Number(e.target.value);
   syncClockUI();
-  updateDeck(380); // smooth morph to snapshot
+  updateDeck(380);
 });
 
 nowBtn.addEventListener('click', () => {
@@ -453,7 +535,7 @@ function timelapseStep(ts) {
   lastFrame = ts;
 
   const targetNow = getNowHour();
-  state.hour += dt * 1.8; // smooth timelapse speed
+  state.hour += dt * 1.8;
   if (state.hour >= targetNow) {
     state.hour = targetNow;
     state.playing = false;
@@ -470,7 +552,6 @@ playBtn.addEventListener('click', () => {
   playBtn.classList.toggle('playing', state.playing);
   playBtn.textContent = state.playing ? '❚❚' : '▶';
   if (state.playing) {
-    // If already at or past NOW, start timelapse from 00:00 up to NOW
     if (state.hour >= getNowHour() - 0.15) state.hour = 0;
     lastFrame = 0;
     requestAnimationFrame(timelapseStep);
@@ -486,7 +567,6 @@ document.getElementById('time-toggle-btn').addEventListener('click', () => {
 // =========================================================
 // 8. BOTTOM CIRCULAR CONTROLS (Vector, Place, Studio, View)
 // =========================================================
-// Vector sub-circles
 const vecClassMap = { sound: 'on-sound', congestion: 'on-congestion', uhi: 'on-uhi', traffic: 'on-traffic' };
 document.querySelectorAll('[data-vec]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -510,14 +590,14 @@ document.getElementById('orb-vector').addEventListener('click', e => {
   updateDeck(250);
 });
 
-// Place orb
+// Place Orb toggles the Discovery Lens
 document.getElementById('orb-place').addEventListener('click', e => {
-  state.showPlaces = !state.showPlaces;
-  e.currentTarget.classList.toggle('active', state.showPlaces);
-  updateDeck(250);
+  state.placeLensActive = !state.placeLensActive;
+  e.currentTarget.classList.toggle('active', state.placeLensActive);
+  updatePlaceLens();
 });
 
-// Studio sub-circles (BlueAtlas, Renaturalisation, HydroPulse)
+// Studio sub-circles
 const studioClassMap = { blueatlas: 'on-blue', renaturalisation: 'on-renat', hydropulse: 'on-hydro' };
 function updateStudioBanner() {
   const banner = document.getElementById('spec-banner');
@@ -525,7 +605,7 @@ function updateStudioBanner() {
     banner.style.display = 'none';
     document.getElementById('orb-studio').classList.remove('active');
   } else {
-    const names = [...state.activeStudios].map(k => STUDIO_DATA[k].label.split(' ')[0]).join(' · ');
+    const names = [...state.activeStudios].map(k => STUDIO_DATA[k].label).join(' · ');
     banner.textContent = `STUDIO (SPECULATIVE): ${names}`;
     banner.style.display = 'block';
     document.getElementById('orb-studio').classList.add('active');
@@ -546,7 +626,7 @@ document.querySelectorAll('[data-studio]').forEach(btn => {
   });
 });
 
-// Minimalist View Circles (No sliders)
+// Minimalist View Circles
 function setViewMode(mode, customCam) {
   state.viewMode = mode;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
@@ -566,7 +646,11 @@ function setViewMode(mode, customCam) {
 }
 
 document.querySelectorAll('[data-view]').forEach(btn => {
-  btn.addEventListener('click', () => setViewMode(btn.dataset.view));
+  btn.addEventListener('click', () => {
+    state.activePlaceId = null;
+    setViewMode(btn.dataset.view);
+    updatePlaceLens();
+  });
 });
 
 // Popovers (Annotate & Add Data)
@@ -590,17 +674,18 @@ document.querySelectorAll('[data-close]').forEach(btn => {
 });
 
 // =========================================================
-// 9. ADD DATA (Local GeoJSON Preview + Provenance JSON)
+// 9. ADD DATA (Local GeoJSON Preview + layers.json Snippet)
 // =========================================================
 document.getElementById('file-geojson').addEventListener('change', async e => {
   const file = e.target.files[0];
   if (!file) return;
   const geojson = JSON.parse(await file.text());
   const id = `local-${Date.now()}`;
+  const color = document.getElementById('d-color').value || '#2563eb';
   map.addSource(id, { type: 'geojson', data: geojson });
-  map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.3 } });
-  map.addLayer({ id: `${id}-line`, type: 'line', source: id, paint: { 'line-color': '#1d4ed8', 'line-width': 2.5 } });
-  map.addLayer({ id: `${id}-pt`, type: 'circle', source: id, paint: { 'circle-radius': 5, 'circle-color': '#e11d48', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff' } });
+  map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': color, 'fill-opacity': 0.3 } });
+  map.addLayer({ id: `${id}-line`, type: 'line', source: id, paint: { 'line-color': color, 'line-width': 2.5 } });
+  map.addLayer({ id: `${id}-pt`, type: 'circle', source: id, paint: { 'circle-radius': 5, 'circle-color': color, 'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff' } });
 });
 
 document.getElementById('btn-gen-meta').addEventListener('click', () => {
@@ -611,6 +696,7 @@ document.getElementById('btn-gen-meta').addEventListener('click', () => {
     namespace,
     format: document.getElementById('d-format').value,
     url: document.getElementById('d-url').value || './data/baseline/layer.geojson',
+    color: document.getElementById('d-color').value || '#2563eb',
     source: document.getElementById('d-source').value || 'School Survey',
     as_of: new Date().toISOString().slice(0, 10),
     licence: 'CC-BY-4.0',
@@ -623,10 +709,41 @@ document.getElementById('btn-gen-meta').addEventListener('click', () => {
 });
 
 // =========================================================
-// 10. SCENE ANNOTATIONS (Add + Delete from Map OR Panel)
+// 10. SCENE ANNOTATIONS (Auto-load + Add + Delete + Export)
 // =========================================================
 let droppingPin = false;
-const annotations = []; // { id, title, note, coords, as_of, marker }
+const annotations = [];
+
+function createAnnotationPin({ id, title, note, coords, as_of }) {
+  const pinEl = document.createElement('div');
+  pinEl.className = 'anno-pin';
+  pinEl.textContent = title;
+
+  const popupContent = document.createElement('div');
+  popupContent.innerHTML = `<strong>${title}</strong><br/><span style="font-size:11px;">${note}</span><br/>`;
+  const delBtn = document.createElement('button');
+  delBtn.className = 'popup-del';
+  delBtn.textContent = 'Delete Annotation';
+  delBtn.addEventListener('click', () => deleteAnnotation(id));
+  popupContent.appendChild(delBtn);
+
+  const marker = new maplibregl.Marker({ element: pinEl })
+    .setLngLat(coords)
+    .setPopup(new maplibregl.Popup({ offset: 18 }).setDOMContent(popupContent))
+    .addTo(map);
+
+  annotations.push({ id, title, note, coords, as_of, marker });
+  renderAnnotationList();
+}
+
+async function loadRepoAnnotations() {
+  try {
+    const res = await fetch('./data/annotations.json');
+    if (!res.ok) return;
+    const saved = await res.json();
+    saved.forEach(item => createAnnotationPin({ ...item, id: item.id || `anno-${Math.random()}` }));
+  } catch { /* none yet */ }
+}
 
 function deleteAnnotation(id) {
   const idx = annotations.findIndex(a => a.id === id);
@@ -660,34 +777,13 @@ document.getElementById('btn-drop-pin').addEventListener('click', e => {
 
 map.on('click', e => {
   if (!droppingPin) return;
-  const id = `anno-${Date.now()}`;
-  const title = document.getElementById('a-title').value.trim() || 'Scene Note';
-  const note = document.getElementById('a-note').value.trim() || 'No description';
-
-  const pinEl = document.createElement('div');
-  pinEl.className = 'anno-pin';
-  pinEl.textContent = title;
-
-  const popupContent = document.createElement('div');
-  popupContent.innerHTML = `<strong>${title}</strong><br/><span style="font-size:11px;">${note}</span><br/>`;
-  const delBtn = document.createElement('button');
-  delBtn.className = 'popup-del';
-  delBtn.textContent = 'Delete Annotation';
-  delBtn.addEventListener('click', () => deleteAnnotation(id));
-  popupContent.appendChild(delBtn);
-
-  const marker = new maplibregl.Marker({ element: pinEl })
-    .setLngLat(e.lngLat)
-    .setPopup(new maplibregl.Popup({ offset: 18 }).setDOMContent(popupContent))
-    .addTo(map);
-
-  annotations.push({
-    id, title, note, marker,
+  createAnnotationPin({
+    id: `anno-${Date.now()}`,
+    title: document.getElementById('a-title').value.trim() || 'Scene Note',
+    note: document.getElementById('a-note').value.trim() || 'No description',
     coords: [Number(e.lngLat.lng.toFixed(5)), Number(e.lngLat.lat.toFixed(5))],
     as_of: new Date().toISOString().slice(0, 10)
   });
-  renderAnnotationList();
-
   droppingPin = false;
   document.getElementById('btn-drop-pin').textContent = '📍 Activate Drop Pin Mode';
   map.getCanvas().style.cursor = '';
@@ -696,5 +792,5 @@ map.on('click', e => {
 document.getElementById('btn-export-anno').addEventListener('click', () => {
   const clean = annotations.map(({ marker, ...rest }) => rest);
   navigator.clipboard.writeText(JSON.stringify(clean, null, 2));
-  alert(`Copied ${clean.length} annotation(s) as JSON!`);
+  alert(`Copied ${clean.length} annotation(s)! Paste into site/public/data/annotations.json and push to save.`);
 });

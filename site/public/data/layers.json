@@ -1,0 +1,14 @@
+[
+  {
+    "id": "demo-station-anchor",
+    "title": "Mira Road Station Anchor (Sample)",
+    "namespace": "baseline",
+    "format": "geojson",
+    "url": "./data/baseline/sample-anchor.geojson",
+    "color": "#0f172a",
+    "source": "Atlas Prototype",
+    "as_of": "2026-12-11",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot"
+  }
+]
