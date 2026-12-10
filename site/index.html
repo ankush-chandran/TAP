@@ -11,31 +11,29 @@
        EASY VISUAL TUNING VARIABLES (Edit these & run .\push)
        ============================================================ */
     :root {
-      --map-bg-color: #f6f5f0;      /* Paper background behind the 75% map */
-      --map-opacity: 0.75;          /* Base map opacity (0.0 to 1.0) */
-      --map-saturation: 0.15;       /* Base map saturation (0.15 = 15%) */
-      --map-brightness: 1.08;       /* Base map lightness (>1.0 is lighter) */
-      --map-contrast: 1.02;         /* Base map contrast */
+      --map-bg-color: #f6f5f0;
+      --map-opacity: 0.75;
+      --map-saturation: 0.15;
+      --map-brightness: 1.08;
+      --map-contrast: 1.02;
 
-      --lens-opacity: 0.75;         /* Circular Lens opacity */
-      --lens-saturation: 6.5;       /* Color boost inside the lens */
-      --lens-size: 220px;           /* Diameter of the lens */
+      --lens-opacity: 0.75;
+      --lens-saturation: 6.5;
+      --lens-size: 220px;
 
-      --place-scale-default: 0.75;  /* Place & Studio point default size */
-      --place-scale-hover: 1.0;     /* Place & Studio point hovered size */
+      --place-scale-default: 0.75;
+      --place-scale-hover: 1.0;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; }
     body { overflow: hidden; background: var(--map-bg-color); color: #1e293b; }
     #map { width: 100vw; height: 100vh; background: var(--map-bg-color); }
-
-    /* Lighter, 75% opacity, 15% saturation base map */
     #map .maplibregl-canvas {
       opacity: var(--map-opacity);
       filter: saturate(var(--map-saturation)) brightness(var(--map-brightness)) contrast(var(--map-contrast));
     }
 
-    /* Top-Left Stack: Brand + Integrated Vertical Time Slider */
+    /* Top-Left Brand + Integrated Vertical Time Slider */
     #top-left-stack {
       position: absolute; top: 20px; left: 24px; z-index: 22;
       display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
@@ -46,14 +44,9 @@
       font-size: 24px; font-weight: 300; letter-spacing: 0.03em; color: #0f172a;
       line-height: 1.1; white-space: nowrap; text-shadow: 0 1px 12px rgba(246,245,240,0.95);
     }
-
-    /* Solid-filled Black SKLT (no outline, no color cycling) */
     #brand h1 .sklt-mark {
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      -webkit-text-stroke: 0;
-      color: #0f172a;
+      font-weight: 900; letter-spacing: 0.04em; -webkit-text-stroke: 0; color: #0f172a;
     }
     #brand h1 .tap-bold { font-weight: 700; -webkit-text-stroke: 0.3px #0f172a; }
 
@@ -106,7 +99,7 @@
     body.edit-mode #btn-extent { display: block; }
     #orb-edit.active { background: #e11d48; border-color: #e11d48; color: #fff; }
 
-    /* Minimalist North Button (now cleanly in the top-right corner) */
+    /* Minimalist North Button */
     #btn-north {
       position: absolute; top: 20px; right: 20px; z-index: 22;
       width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.14);
@@ -122,12 +115,22 @@
       border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
     }
 
-    /* Circular Discovery Lens (shared by Place mode and Studio mode) */
+    /* "Coming Soon!" Toast */
+    #toast {
+      position: fixed; top: 62px; left: 50%; transform: translateX(-50%) translateY(-8px);
+      z-index: 60; padding: 7px 16px; border-radius: 999px;
+      background: rgba(15,23,42,0.94); color: #fff; font-size: 12px; font-weight: 600;
+      letter-spacing: 0.04em; opacity: 0; pointer-events: none;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.22);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Shared Circular Discovery Lens (Place, Studio, Networks) */
     #place-lens {
       display: none; position: fixed; z-index: 15; pointer-events: none;
       width: var(--lens-size); height: var(--lens-size); border-radius: 50%;
-      transform: translate(-50%, -50%);
-      opacity: var(--lens-opacity);
+      transform: translate(-50%, -50%); opacity: var(--lens-opacity);
       border: 1.5px solid rgba(15,23,42,0.34);
       background: radial-gradient(circle, rgba(251,191,36,0.08) 0%, rgba(244,63,94,0.04) 68%, rgba(15,23,42,0.08) 100%);
       backdrop-filter: saturate(var(--lens-saturation)) contrast(1.06);
@@ -146,48 +149,25 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Studio Lens SVG Overlay (clipped strictly to the lens circle) */
-    #studio-lens-svg {
+    /* Lens SVG Overlay for Studio & Networks (clipped strictly to the lens circle) */
+    #lens-svg {
       display: none; position: fixed; inset: 0; width: 100vw; height: 100vh;
       z-index: 16; pointer-events: none;
     }
-    .studio-poly {
-      pointer-events: painted; cursor: pointer;
-      transition: fill-opacity 0.16s ease, stroke-width 0.16s ease;
-    }
-    .studio-poly:hover {
-      fill-opacity: 0.5 !important;
-      stroke-width: 3.5px !important;
-    }
-    .studio-line-group { cursor: pointer; }
-    .studio-line-hit {
-      fill: none; stroke: transparent; stroke-width: 18;
-      pointer-events: stroke;
-    }
-    .studio-line-casing {
+    .lens-poly { pointer-events: painted; cursor: pointer; transition: fill-opacity 0.16s ease, stroke-width 0.16s ease; }
+    .lens-poly:hover { fill-opacity: 0.5 !important; stroke-width: 3.5px !important; }
+    .lens-line-group { cursor: pointer; }
+    .lens-line-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; }
+    .lens-line-casing {
       fill: none; stroke: #0f172a; stroke-linecap: round; stroke-linejoin: round;
-      stroke-opacity: 0; pointer-events: none;
-      transition: stroke-opacity 0.16s ease, stroke-width 0.16s ease;
+      stroke-opacity: 0; pointer-events: none; transition: stroke-opacity 0.16s ease, stroke-width 0.16s ease;
     }
-    .studio-line-main {
-      fill: none; stroke-linecap: round; stroke-linejoin: round;
-      pointer-events: none;
-      transition: stroke-width 0.16s ease, stroke-opacity 0.16s ease;
-    }
-    /* Line hover: becomes slightly thicker AND gets a crisp dark outer stroke */
-    .studio-line-group:hover .studio-line-casing {
-      stroke-opacity: 0.92;
-      stroke-width: calc(var(--line-w, 4px) + 5px);
-    }
-    .studio-line-group:hover .studio-line-main {
-      stroke-width: calc(var(--line-w, 4px) + 2px);
-      stroke-opacity: 1 !important;
-    }
+    .lens-line-main { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: stroke-width 0.16s ease, stroke-opacity 0.16s ease; }
+    .lens-line-group:hover .lens-line-casing { stroke-opacity: 0.92; stroke-width: calc(var(--line-w, 4px) + 5px); }
+    .lens-line-group:hover .lens-line-main { stroke-width: calc(var(--line-w, 4px) + 2px); stroke-opacity: 1 !important; }
 
-    /* Place & Studio Point Markers: 75% default inside lens, 100% only on hover */
-    #place-overlay, #studio-points-overlay {
-      position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden;
-    }
+    /* Point Markers (Place, Studio, Networks): 75% default, 100% on hover */
+    #place-overlay, #lens-points-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
     .place-node {
       position: absolute; transform: translate(-50%, -50%) scale(0.01);
       opacity: 0; pointer-events: none; cursor: pointer;
@@ -210,21 +190,26 @@
     }
     .place-card small { display: block; font-size: 9px; font-weight: 400; color: #cbd5e1; margin-top: 1px; }
 
-    /* Bottom Distributed Circular Controls */
+    /* Bottom Distributed Circular Controls (auto-centers when Add Data appears in Edit Mode) */
     #bottom-dock {
       position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
       z-index: 25; display: flex; align-items: flex-end; gap: 20px;
+      transition: all 0.22s ease;
     }
     .orb-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+    .edit-only-orb { display: none; }
+    body.edit-mode .edit-only-orb { display: flex; }
+
     .orb {
-      position: relative;
-      width: 50px; height: 50px; border-radius: 50%; border: 1.5px solid rgba(15,23,42,0.14);
-      background: rgba(255,255,255,0.94); backdrop-filter: blur(10px); color: #0f172a; cursor: pointer;
-      font-size: 18px; display: flex; align-items: center; justify-content: center;
+      position: relative; width: 50px; height: 50px; border-radius: 50%;
+      border: 1.5px solid rgba(15,23,42,0.14); background: rgba(255,255,255,0.94);
+      backdrop-filter: blur(10px); color: #0f172a; cursor: pointer; font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
       box-shadow: 0 6px 18px rgba(15,23,42,0.1); transition: transform 0.2s, background 0.2s, color 0.2s;
     }
     .orb:hover { transform: translateY(-3px) scale(1.05); }
     .orb.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .orb.coming-soon { opacity: 0.55; }
     .orb-label {
       margin-top: 6px; font-size: 10px; font-weight: 600; color: #334155;
       background: rgba(255,255,255,0.84); padding: 2px 8px; border-radius: 999px; white-space: nowrap; pointer-events: none;
@@ -237,21 +222,14 @@
     }
     .orb-wrap:hover .sub-orbit { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
     .sub-orb {
-      position: relative;
-      min-width: 40px; height: 38px; padding: 0 12px; border-radius: 999px;
+      position: relative; min-width: 40px; height: 38px; padding: 0 12px; border-radius: 999px;
       border: 1.5px solid rgba(15,23,42,0.14); background: rgba(255,255,255,0.96); color: #1e293b;
       font-size: 10px; font-weight: 600; cursor: pointer; white-space: nowrap;
       box-shadow: 0 4px 12px rgba(15,23,42,0.1);
     }
     .sub-orb:hover { transform: scale(1.05); }
     .sub-orb.on { background: #0f172a; color: #fff; border-color: #0f172a; }
-    .sub-orb.on-sound      { background: #ea580c; color: #fff; border-color: #ea580c; }
-    .sub-orb.on-congestion { background: #dc2626; color: #fff; border-color: #dc2626; }
-    .sub-orb.on-uhi        { background: #d97706; color: #fff; border-color: #d97706; }
-    .sub-orb.on-traffic    { background: #2563eb; color: #fff; border-color: #2563eb; }
-    .sub-orb.on-blue       { background: #0284c7; color: #fff; border-color: #0284c7; }
-    .sub-orb.on-renat      { background: #16a34a; color: #fff; border-color: #16a34a; }
-    .sub-orb.on-hydro      { background: #0d9488; color: #fff; border-color: #0d9488; }
+    .sub-orb.coming-soon { opacity: 0.65; }
 
     /* Small Top-Right Edit Badge on Buttons & Sub-Buttons */
     .edit-badge {
@@ -303,10 +281,6 @@
       font-size: 11px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.25); border: 2px solid #fff; cursor: pointer; white-space: nowrap;
     }
     .popup-del { margin-top: 6px; background: #dc2626; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: 600; cursor: pointer; }
-    #hover-tip {
-      display: none; position: absolute; z-index: 40; pointer-events: none;
-      background: rgba(15,23,42,0.92); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 11px; max-width: 220px;
-    }
 
     /* Save Confirmation Modal */
     #save-modal-bg {
@@ -325,12 +299,12 @@
 </head>
 <body>
   <div id="map"></div>
-  <svg id="studio-lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-  <div id="studio-points-overlay"></div>
+  <svg id="lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="lens-points-overlay"></div>
   <div id="place-overlay"></div>
   <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
   <div id="spec-banner"></div>
-  <div id="hover-tip"></div>
+  <div id="toast">Coming Soon!</div>
 
   <!-- Top-Left Brand + Integrated Vertical Time Slider -->
   <div id="top-left-stack">
@@ -374,10 +348,10 @@
     <div id="style-controls"></div>
   </div>
 
-  <!-- Popover: Repo Layers & Add Data -->
+  <!-- Popover: Repo Layers & Add Data (only accessible in Edit Mode) -->
   <div id="pop-data" class="popover">
     <h3>Repo Layers &amp; Add Data <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:6px;">Drop <code>.geojson</code> (in <strong>EPSG:4326</strong>) into <code>data/baseline/</code> or <code>data/scenarios/</code> and run <code>.\push</code>.</p>
+    <p style="color:#475569; margin-bottom:6px;">Drop <code>.geojson</code> (in <strong>EPSG:4326</strong>) into <code>data/baseline/</code>, <code>data/networks/</code>, or <code>data/scenarios/</code> and run <code>.\push</code>.</p>
     <div id="repo-layer-list"><span style="color:#64748b;font-size:11px;">Checking repo layers...</span></div>
     <hr style="margin:10px 0; border:none; border-top:1px solid #e2e8f0;" />
     <div class="field">
@@ -442,56 +416,61 @@
       <span class="orb-label">Baseline</span>
     </div>
 
-    <!-- 2. VECTOR -->
+    <!-- 2. NETWORKS (Lens Discovery Mode) -->
+    <div class="orb-wrap">
+      <button id="orb-networks" class="orb" title="Activate Networks Discovery Lens">
+        ☍
+        <span class="edit-badge" data-edit-kind="networks" data-edit-id="networks" title="Edit Networks Style">✎</span>
+      </button>
+      <span class="orb-label">Networks</span>
+    </div>
+
+    <!-- 3. VECTOR (Disabled by default — shows "Coming Soon!") -->
     <div class="orb-wrap">
       <div class="sub-orbit">
-        <button class="sub-orb on-sound" data-vec="sound">Sound<span class="edit-badge" data-edit-kind="vector" data-edit-id="sound">✎</span></button>
-        <button class="sub-orb on-congestion" data-vec="congestion">Congestion<span class="edit-badge" data-edit-kind="vector" data-edit-id="congestion">✎</span></button>
-        <button class="sub-orb" data-vec="uhi">UHI<span class="edit-badge" data-edit-kind="vector" data-edit-id="uhi">✎</span></button>
-        <button class="sub-orb" data-vec="traffic">Traffic<span class="edit-badge" data-edit-kind="vector" data-edit-id="traffic">✎</span></button>
+        <button class="sub-orb coming-soon" data-vec-soon>Sound</button>
+        <button class="sub-orb coming-soon" data-vec-soon>Congestion</button>
+        <button class="sub-orb coming-soon" data-vec-soon>UHI</button>
+        <button class="sub-orb coming-soon" data-vec-soon>Traffic</button>
       </div>
-      <button id="orb-vector" class="orb active" title="Toggle Vector Mist Layers">✦</button>
+      <button id="orb-vector" class="orb coming-soon" title="Vector (Coming Soon)">✦</button>
       <span class="orb-label">Vector</span>
     </div>
 
-    <!-- 3. PLACE -->
+    <!-- 4. PLACE (Lens Discovery Mode) -->
     <div class="orb-wrap">
       <button id="orb-place" class="orb" title="Activate Place Discovery Lens">◈</button>
       <span class="orb-label">Place</span>
     </div>
 
-    <!-- 4. STUDIO (Lens Discovery Mode for Studio Features) -->
+    <!-- 5. STUDIO (Direct Lens Discovery Mode — no hover sub-buttons) -->
     <div class="orb-wrap">
-      <div class="sub-orbit">
-        <button class="sub-orb" data-studio="blueatlas">BlueAtlas<span class="edit-badge" data-edit-kind="studio" data-edit-id="blueatlas">✎</span></button>
-        <button class="sub-orb" data-studio="renaturalisation">Renaturalisation<span class="edit-badge" data-edit-kind="studio" data-edit-id="renaturalisation">✎</span></button>
-        <button class="sub-orb" data-studio="hydropulse">HydroPulse<span class="edit-badge" data-edit-kind="studio" data-edit-id="hydropulse">✎</span></button>
-      </div>
-      <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">◧</button>
+      <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">
+        ◧
+        <span class="edit-badge" data-edit-kind="studio" data-edit-id="studio" title="Edit Studio Style">✎</span>
+      </button>
       <span class="orb-label">Studio</span>
     </div>
 
-    <!-- 5. VIEW -->
+    <!-- 6. VIEW (Ortho, Axo, Perspective only) -->
     <div class="orb-wrap">
       <div class="sub-orbit">
         <button class="sub-orb" data-view="ortho">Ortho</button>
         <button class="sub-orb on" data-view="axo">Axo</button>
-        <button class="sub-orb" data-view="split">Split Axo</button>
-        <button class="sub-orb" data-view="3d">3D</button>
-        <button class="sub-orb" data-view="splat">Splat</button>
+        <button class="sub-orb" data-view="perspective">Perspective</button>
       </div>
       <button id="orb-view" class="orb" title="Select View Mode">◎</button>
       <span class="orb-label">View</span>
     </div>
 
-    <!-- 6. ANNOTATE -->
+    <!-- 7. ANNOTATE -->
     <div class="orb-wrap">
       <button id="orb-anno" class="orb" title="Annotate Map & Scenes">✎</button>
       <span class="orb-label">Annotate</span>
     </div>
 
-    <!-- 7. ADD DATA -->
-    <div class="orb-wrap">
+    <!-- 8. ADD DATA (Appears ONLY when Edit Mode is ON) -->
+    <div class="orb-wrap edit-only-orb">
       <button id="orb-data" class="orb" title="Repo Layers & Add Data">＋</button>
       <span class="orb-label">Add Data</span>
     </div>

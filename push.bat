@@ -2,6 +2,7 @@
 cd /d "%~dp0"
 
 if not exist "data\baseline" mkdir "data\baseline"
+if not exist "data\networks" mkdir "data\networks"
 if not exist "data\scenarios\blueatlas" mkdir "data\scenarios\blueatlas"
 if not exist "data\scenarios\renaturalisation" mkdir "data\scenarios\renaturalisation"
 if not exist "data\scenarios\hydropulse" mkdir "data\scenarios\hydropulse"

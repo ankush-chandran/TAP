@@ -1,11 +1,10 @@
 [
   {
-    "id": "baseline-mbmc-all-lakes-geojson",
-    "title": "MBMC All Lakes",
+    "id": "baseline-roads-geojson",
+    "title": "Roads",
     "namespace": "baseline",
-    "studio": null,
     "format": "geojson",
-    "url": "./data/baseline/MBMC_All Lakes.geojson",
+    "url": "./data/baseline/Roads.geojson",
     "color": "#2563eb",
     "source": "Atlas Repo (baseline)",
     "as_of": "2026-12-10",
@@ -13,14 +12,13 @@
     "liveness_tier": "snapshot"
   },
   {
-    "id": "baseline-roads-geojson",
-    "title": "Roads",
-    "namespace": "baseline",
-    "studio": null,
+    "id": "networks-mbmc-all-lakes-geojson",
+    "title": "MBMC All Lakes",
+    "namespace": "networks",
     "format": "geojson",
-    "url": "./data/baseline/Roads.geojson",
-    "color": "#2563eb",
-    "source": "Atlas Repo (baseline)",
+    "url": "./data/networks/MBMC_All Lakes.geojson",
+    "color": "#6366f1",
+    "source": "Atlas Repo (networks)",
     "as_of": "2026-12-10",
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot"

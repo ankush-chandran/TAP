@@ -7,6 +7,7 @@ const publicDataDir = path.resolve(siteDir, 'public', 'data');
 
 const NAMESPACES = {
   baseline:  { tier: 'snapshot',    color: '#2563eb' },
+  networks:  { tier: 'snapshot',    color: '#6366f1' },
   scenarios: { tier: 'speculative', color: '#9333ea' },
   live:      { tier: 'live',        color: '#16a34a' },
   projects:  { tier: 'snapshot',    color: '#0d9488' }
@@ -36,7 +37,6 @@ ensureDir(publicDataDir);
 const annoPath = path.join(publicDataDir, 'annotations.json');
 if (!fs.existsSync(annoPath)) fs.writeFileSync(annoPath, '[]\n');
 
-// 1. Sync root data/<namespace>/ into site/public/data/<namespace>/
 for (const ns of Object.keys(NAMESPACES)) {
   const srcDir = path.join(rootDataDir, ns);
   const dstDir = path.join(publicDataDir, ns);
@@ -50,7 +50,6 @@ for (const ns of Object.keys(NAMESPACES)) {
   }
 }
 
-// 2. Auto-build site/public/data/layers.json
 const layers = [];
 for (const [ns, defaults] of Object.entries(NAMESPACES)) {
   const nsDir = path.join(publicDataDir, ns);
@@ -66,19 +65,10 @@ for (const [ns, defaults] of Object.entries(NAMESPACES)) {
       try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch { /* ignore */ }
     }
 
-    const lowerRel = file.rel.toLowerCase();
-    let studio = meta.studio || null;
-    if (!studio && ns === 'scenarios') {
-      if (lowerRel.includes('blueatlas')) studio = 'blueatlas';
-      else if (lowerRel.includes('renaturalisation')) studio = 'renaturalisation';
-      else if (lowerRel.includes('hydropulse')) studio = 'hydropulse';
-    }
-
     layers.push({
       id: `${ns}-${file.rel}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       title: meta.title || toTitle(baseName),
       namespace: ns,
-      studio,
       format: 'geojson',
       url: `./data/${ns}/${file.rel}`,
       color: meta.color || defaults.color,

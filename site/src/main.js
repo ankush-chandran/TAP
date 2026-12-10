@@ -1,7 +1,5 @@
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { MapboxOverlay } from '@deck.gl/mapbox';
-import { IconLayer, PolygonLayer, LineLayer } from '@deck.gl/layers';
 
 // ============================================================
 // EASY VISUAL & MAP TUNING VARIABLES (Edit these & run .\push)
@@ -74,42 +72,6 @@ document.getElementById('btn-north').addEventListener('click', () => map.easeTo(
 const layerMetaMap = new Map();
 const baselineIds = [];
 
-const STUDIO_DATA = {
-  blueatlas: {
-    label: 'BlueAtlas',
-    color: '#0284c7',
-    geojson: {
-      type: 'FeatureCollection',
-      features: [
-        { type: 'Feature', properties: { name: 'Creek Tidal Basin' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
-        { type: 'Feature', properties: { name: 'BlueAtlas Sampling Dock' }, geometry: { type: 'Point', coordinates: [72.8485, 19.2855] } }
-      ]
-    }
-  },
-  renaturalisation: {
-    label: 'Renaturalisation',
-    color: '#16a34a',
-    geojson: {
-      type: 'FeatureCollection',
-      features: [
-        { type: 'Feature', properties: { name: 'Green Spine Corridor' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
-        { type: 'Feature', properties: { name: 'Micro-Forest Node' }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } }
-      ]
-    }
-  },
-  hydropulse: {
-    label: 'HydroPulse',
-    color: '#0d9488',
-    geojson: {
-      type: 'FeatureCollection',
-      features: [
-        { type: 'Feature', properties: { name: 'Stormwater Runoff Spine' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
-        { type: 'Feature', properties: { name: 'Retention Basin Sensor' }, geometry: { type: 'Point', coordinates: [72.868, 19.286] } }
-      ]
-    }
-  }
-};
-
 function defaultLayerStyle(color = '#2563eb') {
   return {
     fillColor: color, fillOpacity: 0.28,
@@ -118,15 +80,33 @@ function defaultLayerStyle(color = '#2563eb') {
   };
 }
 
-const studioCollections = {
-  blueatlas: [STUDIO_DATA.blueatlas.geojson],
-  renaturalisation: [STUDIO_DATA.renaturalisation.geojson],
-  hydropulse: [STUDIO_DATA.hydropulse.geojson]
-};
-const studioStyles = {
-  blueatlas: defaultLayerStyle('#0284c7'),
-  renaturalisation: defaultLayerStyle('#16a34a'),
-  hydropulse: defaultLayerStyle('#0d9488')
+// Default Studio & Networks collections (auto-appended with any files you drop in data/scenarios/ & data/networks/)
+const studioCollections = [
+  {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: { name: 'BlueAtlas Creek Basin', tag: 'Studio' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
+      { type: 'Feature', properties: { name: 'Renaturalisation Spine', tag: 'Studio' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
+      { type: 'Feature', properties: { name: 'HydroPulse Corridor', tag: 'Studio' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
+      { type: 'Feature', properties: { name: 'Studio Node — Shanti Park', tag: 'Studio' }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } }
+    ]
+  }
+];
+
+const networkCollections = [
+  {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: { name: 'Mira-Bhayandar Mobility Spine', tag: 'Network' }, geometry: { type: 'LineString', coordinates: [[72.8562, 19.2813], [72.8630, 19.2845], [72.8695, 19.2880], [72.8755, 19.2925]] } },
+      { type: 'Feature', properties: { name: 'Western Rail Corridor', tag: 'Network' }, geometry: { type: 'LineString', coordinates: [[72.8548, 19.2710], [72.8562, 19.2813], [72.8580, 19.2930]] } },
+      { type: 'Feature', properties: { name: 'Station Transit Hub', tag: 'Network' }, geometry: { type: 'Point', coordinates: [72.8562, 19.2813] } }
+    ]
+  }
+];
+
+const lensLayerStyles = {
+  studio: defaultLayerStyle('#0d9488'),
+  networks: defaultLayerStyle('#6366f1')
 };
 
 function detectGeometries(geojson) {
@@ -215,16 +195,8 @@ function applyAllSavedStyles() {
   layerMetaMap.forEach((info, id) => {
     if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] });
   });
-  Object.keys(studioStyles).forEach(sk => {
-    if (workingConfig.styles[`studio-${sk}`]) studioStyles[sk] = { ...studioStyles[sk], ...workingConfig.styles[`studio-${sk}`] };
-  });
-  Object.keys(VECTOR_CONFIGS).forEach(v => {
-    const vs = workingConfig.styles[`vec-${v}`];
-    if (vs) {
-      if (vs.hex) VECTOR_CONFIGS[v].color = hexToRgb(vs.hex);
-      if (vs.sizeScale != null) VECTOR_CONFIGS[v].sizeScale = Number(vs.sizeScale);
-      if (vs.opacityScale != null) VECTOR_CONFIGS[v].opacityScale = Number(vs.opacityScale);
-    }
+  ['studio', 'networks'].forEach(k => {
+    if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] };
   });
   const bm = workingConfig.styles.basemap;
   if (bm) {
@@ -232,8 +204,7 @@ function applyAllSavedStyles() {
     if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
     if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   }
-  updateDeck(0);
-  renderStudioLensFeatures();
+  renderLensVectorFeatures();
 }
 
 map.on('style.load', () => {
@@ -285,7 +256,7 @@ map.on('style.load', () => {
 });
 
 // =========================================================
-// 3. AUTO-LOAD REPO LAYERS (Baseline + Studio Lens Collections)
+// 3. AUTO-LOAD REPO LAYERS (Baseline, Networks, Studio)
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -325,9 +296,10 @@ async function loadRepoLayers() {
           continue;
         }
 
-        const isStudio = item.studio && studioCollections[item.studio];
-        if (isStudio) {
-          studioCollections[item.studio].push(geojson);
+        if (item.namespace === 'scenarios') {
+          studioCollections.push(geojson);
+        } else if (item.namespace === 'networks') {
+          networkCollections.push(geojson);
         } else {
           addStyledGeoJson(item.id, item.title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
           baselineIds.push(item.id);
@@ -349,7 +321,7 @@ async function loadRepoLayers() {
           baseOrbit.appendChild(subBtn);
         }
 
-        row.innerHTML = `<span><strong>${item.title}</strong><br/><small style="color:#64748b;">${isStudio ? `Studio: ${item.studio}` : item.namespace}</small></span>`;
+        row.innerHTML = `<span><strong>${item.title}</strong><br/><small style="color:#64748b;">${item.namespace}</small></span>`;
         if (coord) {
           const zBtn = document.createElement('button');
           zBtn.className = 'del-btn'; zBtn.style.background = '#e2e8f0'; zBtn.style.color = '#0f172a'; zBtn.textContent = 'Zoom';
@@ -366,102 +338,29 @@ async function loadRepoLayers() {
     if (!baselineIds.length) {
       baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Drop files in data/baseline/</span>';
     }
-    renderStudioLensFeatures();
+    renderLensVectorFeatures();
   } catch {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
   }
 }
 
 // =========================================================
-// 4. ORGANIC CITY-ACTIVITY MIST PARTICLES
-// =========================================================
-function hexToRgb(hex) { const n = parseInt(hex.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
-function rgbToHex([r, g, b]) { return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join(''); }
-
-function createMistSprite() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0.0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.3, 'rgba(255,255,255,0.32)');
-  g.addColorStop(0.65, 'rgba(255,255,255,0.07)'); g.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
-  return c.toDataURL();
-}
-const MIST_ATLAS = createMistSprite();
-const MIST_MAPPING = { mist: { x: 0, y: 0, width: 64, height: 64, mask: true } };
-
-function mulberry32(seed) {
-  return function () {
-    let t = (seed += 0x6D2B79F5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function gaussian(rand) { return Math.sqrt(-2.0 * Math.log(Math.max(1e-6, rand()))) * Math.cos(2.0 * Math.PI * rand()); }
-
-const CORRIDORS = {
-  rail:    [[72.8548, 19.2710], [72.8562, 19.2813], [72.8580, 19.2930]],
-  mbRoad:  [[72.8562, 19.2813], [72.8630, 19.2845], [72.8695, 19.2880], [72.8755, 19.2925]],
-  weh:     [[72.8742, 19.2685], [72.8762, 19.2795], [72.8780, 19.2915], [72.8805, 19.3010]],
-  shanti:  [[72.8562, 19.2813], [72.8615, 19.2790], [72.8665, 19.2775], [72.8720, 19.2765]],
-  kanakia: [[72.8650, 19.2855], [72.8700, 19.2820], [72.8755, 19.2800]]
-};
-
-function sampleCorridor(line, rand, spreadDeg) {
-  const seg = Math.floor(rand() * (line.length - 1)), t = rand(), a = line[seg], b = line[seg + 1];
-  return [a[0] + (b[0] - a[0]) * t + gaussian(rand) * spreadDeg, a[1] + (b[1] - a[1]) * t + gaussian(rand) * spreadDeg];
-}
-
-const VECTOR_CONFIGS = {
-  sound:      { color: [234, 88, 12], sizeScale: 1, opacityScale: 1, corridors: [CORRIDORS.rail, CORRIDORS.shanti, CORRIDORS.mbRoad], curve: h => 0.2 + 0.8 * Math.exp(-Math.pow((h - 18.5) / 5.2, 2)) },
-  congestion: { color: [220, 38, 38], sizeScale: 1, opacityScale: 1, corridors: [CORRIDORS.weh, CORRIDORS.mbRoad, CORRIDORS.kanakia], curve: h => 0.12 + 0.88 * Math.max(Math.exp(-Math.pow((h - 9) / 2.1, 2)), Math.exp(-Math.pow((h - 19) / 2.3, 2))) },
-  uhi:        { color: [217, 119, 6], sizeScale: 1, opacityScale: 1, corridors: [CORRIDORS.weh, CORRIDORS.kanakia, CORRIDORS.shanti], curve: h => 0.1 + 0.9 * Math.exp(-Math.pow((h - 14.5) / 3.3, 2)) },
-  traffic:    { color: [37, 99, 235], sizeScale: 1, opacityScale: 1, corridors: [CORRIDORS.weh, CORRIDORS.mbRoad, CORRIDORS.shanti], curve: h => 0.15 + 0.85 * Math.max(Math.exp(-Math.pow((h - 8.5) / 2.4, 2)), Math.exp(-Math.pow((h - 18.5) / 2.7, 2))) }
-};
-
-const VECTOR_PARTICLES = {};
-Object.entries(VECTOR_CONFIGS).forEach(([key, cfg], vIdx) => {
-  const rand = mulberry32(918273 + vIdx * 7919);
-  VECTOR_PARTICLES[key] = Array.from({ length: 550 }, () => {
-    const corr = cfg.corridors[Math.floor(rand() * cfg.corridors.length)];
-    const [offLon, offLat] = sampleCorridor(corr, rand, 0.0042);
-    const [peakLon, peakLat] = sampleCorridor(corr, rand, 0.0011);
-    return { offLon, offLat, peakLon, peakLat, sizeWeight: 0.45 + Math.pow(rand(), 2.2) * 1.45, alphaWeight: 0.35 + rand() * 0.65 };
-  });
-});
-
-// =========================================================
-// 5. SHARED DISCOVERY LENS (Place Mode & Studio Mode)
+// 4. SHARED DISCOVERY LENS (Place, Studio, Networks)
 // =========================================================
 const PLACES = [
-  { id: 'place-station', name: 'Mira Road Station Spine', viewType: 'split', viewLabel: 'Exploded Split Axonometric', color: '#f43f5e', coords: [72.8568, 19.2813], camera: { center: [72.8568, 19.2813], zoom: 17.3, pitch: 58, bearing: -40 } },
-  { id: 'place-weh',     name: 'Kashimira Highway Node',  viewType: 'ortho', viewLabel: 'Ortho Top View',             color: '#f59e0b', coords: [72.8765, 19.2805], camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 } },
-  { id: 'place-splat',   name: 'Shanti Park 3D Scan Zone',viewType: 'splat', viewLabel: 'Gaussian Splat View',        color: '#8b5cf6', coords: [72.8645, 19.2782], camera: { center: [72.8645, 19.2782], zoom: 17.2, pitch: 66, bearing: 25 } },
-  { id: 'place-creek',   name: 'Creek & Mangrove Edge',   viewType: 'axo',   viewLabel: 'Axonometric View',           color: '#14b8a6', coords: [72.8485, 19.2865], camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 } }
+  { id: 'place-station', name: 'Mira Road Station Spine', viewType: 'axo',         viewLabel: 'Axonometric View',  color: '#f43f5e', coords: [72.8568, 19.2813], camera: { center: [72.8568, 19.2813], zoom: 16.5, pitch: 58, bearing: -40 } },
+  { id: 'place-weh',     name: 'Kashimira Highway Node',  viewType: 'ortho',       viewLabel: 'Ortho Top View',    color: '#f59e0b', coords: [72.8765, 19.2805], camera: { center: [72.8765, 19.2805], zoom: 15.8, pitch: 0, bearing: 0 } },
+  { id: 'place-shanti',  name: 'Shanti Park Precinct',    viewType: 'perspective', viewLabel: 'Perspective View',  color: '#8b5cf6', coords: [72.8645, 19.2782], camera: { center: [72.8645, 19.2782], zoom: 16.8, pitch: 72, bearing: 20 } },
+  { id: 'place-creek',   name: 'Creek & Mangrove Edge',   viewType: 'axo',         viewLabel: 'Axonometric View',  color: '#14b8a6', coords: [72.8485, 19.2865], camera: { center: [72.8485, 19.2865], zoom: 15.6, pitch: 58, bearing: -35 } }
 ];
-
-const SPLIT_FOOTPRINT = [[72.8563, 19.2809], [72.8573, 19.2809], [72.8573, 19.2817], [72.8563, 19.2817]];
-const SPLIT_FLOORS = [
-  { name: 'Ground Plaza & Mobility', color: [226, 232, 240, 235] },
-  { name: 'Floor 1 — Informal Market', color: [253, 186, 116, 235] },
-  { name: 'Floor 2 — Civic / School Studio', color: [167, 243, 208, 235] },
-  { name: 'Floor 3 — Mixed Housing', color: [196, 181, 253, 235] },
-  { name: 'Floor 4 — Shared Terrace', color: [125, 211, 252, 235] },
-  { name: 'Roof — Solar & Rainwater', color: [251, 113, 133, 235] }
-];
-
-const deckOverlay = new MapboxOverlay({ interleaved: false, layers: [] });
-map.addControl(deckOverlay);
 
 const getNowHour = () => { const d = new Date(); return Number((d.getHours() + d.getMinutes() / 60).toFixed(2)); };
 const formatHour = h => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h - Math.floor(h)) * 60) % 60).padStart(2, '0')}`;
 
 const state = {
-  hour: 9.0, playing: false, viewMode: 'axo', showVectors: true, showBaseline: true,
-  activeVectors: new Set(['sound', 'congestion']),
-  lensMode: null, // null | 'place' | 'studio'
-  activePlaceId: null, activeStudios: new Set(),
+  hour: 9.0, playing: false, viewMode: 'axo', showBaseline: true,
+  lensMode: null, // null | 'place' | 'studio' | 'networks'
+  activePlaceId: null,
   mouseX: -999, mouseY: -999
 };
 
@@ -476,14 +375,14 @@ function forwardWheelToMap(el) {
 }
 
 const placeOverlay = document.getElementById('place-overlay');
-const studioSvg = document.getElementById('studio-lens-svg');
-const studioPointsOverlay = document.getElementById('studio-points-overlay');
+const lensSvg = document.getElementById('lens-svg');
+const lensPointsOverlay = document.getElementById('lens-points-overlay');
 const lensEl = document.getElementById('place-lens');
 const lensHint = document.getElementById('lens-hint');
 const placeNodes = new Map();
-let studioPointEntries = [];
+let lensPointEntries = [];
 
-forwardWheelToMap(studioSvg);
+forwardWheelToMap(lensSvg);
 
 PLACES.forEach(p => {
   const el = document.createElement('div');
@@ -503,93 +402,91 @@ function ringToPath(ring) {
   }).join(' ');
 }
 
-function renderStudioLensFeatures() {
-  studioSvg.innerHTML = '';
-  studioPointsOverlay.innerHTML = '';
-  studioPointEntries = [];
+function renderLensVectorFeatures() {
+  lensSvg.innerHTML = '';
+  lensPointsOverlay.innerHTML = '';
+  lensPointEntries = [];
 
-  if (state.lensMode !== 'studio' || !state.activeStudios.size) {
-    studioSvg.style.display = 'none';
+  if (state.lensMode !== 'studio' && state.lensMode !== 'networks') {
+    lensSvg.style.display = 'none';
     return;
   }
 
-  studioSvg.style.display = 'block';
+  lensSvg.style.display = 'block';
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const mode = state.lensMode;
+  const style = lensLayerStyles[mode];
+  const collections = mode === 'studio' ? studioCollections : networkCollections;
+  const fallbackTag = mode === 'studio' ? 'Studio' : 'Network';
+  const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
 
-  state.activeStudios.forEach(studioKey => {
-    const style = studioStyles[studioKey];
-    const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
-    const collections = studioCollections[studioKey] || [];
+  const processFeature = (feat) => {
+    if (!feat) return;
+    if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
+    const g = feat.type === 'Feature' ? feat.geometry : feat;
+    const props = feat.properties || {};
+    if (!g) return;
+    const label = props.name || props.title || fallbackTag;
 
-    const processFeature = (feat) => {
-      if (!feat) return;
-      if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
-      const g = feat.type === 'Feature' ? feat.geometry : feat;
-      const props = feat.properties || {};
-      if (!g) return;
-      const label = props.name || props.title || STUDIO_DATA[studioKey]?.label || studioKey;
-
-      const drawPolygon = (rings) => {
-        const p = document.createElementNS(SVG_NS, 'path');
-        p.setAttribute('class', 'studio-poly');
-        p.setAttribute('d', rings.map(r => ringToPath(r) + ' Z').join(' '));
-        p.setAttribute('fill', style.fillColor);
-        p.setAttribute('fill-opacity', String(style.fillOpacity));
-        p.setAttribute('stroke', style.lineColor);
-        p.setAttribute('stroke-width', String(style.lineWidth));
-        p.setAttribute('stroke-opacity', String(style.lineOpacity));
-        if (dashAttr) p.setAttribute('stroke-dasharray', dashAttr);
-        studioSvg.appendChild(p);
-      };
-
-      const drawLine = (coords) => {
-        const d = ringToPath(coords);
-        const grp = document.createElementNS(SVG_NS, 'g');
-        grp.setAttribute('class', 'studio-line-group');
-        grp.style.setProperty('--line-w', `${style.lineWidth}px`);
-
-        const casing = document.createElementNS(SVG_NS, 'path');
-        casing.setAttribute('class', 'studio-line-casing');
-        casing.setAttribute('d', d);
-        casing.setAttribute('stroke-width', String(Number(style.lineWidth) + 4));
-
-        const main = document.createElementNS(SVG_NS, 'path');
-        main.setAttribute('class', 'studio-line-main');
-        main.setAttribute('d', d);
-        main.setAttribute('stroke', style.lineColor);
-        main.setAttribute('stroke-width', String(style.lineWidth));
-        main.setAttribute('stroke-opacity', String(style.lineOpacity));
-        if (dashAttr) main.setAttribute('stroke-dasharray', dashAttr);
-
-        const hit = document.createElementNS(SVG_NS, 'path');
-        hit.setAttribute('class', 'studio-line-hit');
-        hit.setAttribute('d', d);
-
-        grp.append(casing, main, hit);
-        studioSvg.appendChild(grp);
-      };
-
-      const drawPoint = (coord) => {
-        const el = document.createElement('div');
-        el.className = 'place-node';
-        el.style.setProperty('--p-color', style.pointColor);
-        el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${label}<small>${STUDIO_DATA[studioKey]?.label || 'Studio'}</small></div>`;
-        forwardWheelToMap(el);
-        studioPointsOverlay.appendChild(el);
-        studioPointEntries.push({ coords: coord, el });
-      };
-
-      if (g.type === 'Polygon') drawPolygon(g.coordinates);
-      else if (g.type === 'MultiPolygon') g.coordinates.forEach(drawPolygon);
-      else if (g.type === 'LineString') drawLine(g.coordinates);
-      else if (g.type === 'MultiLineString') g.coordinates.forEach(drawLine);
-      else if (g.type === 'Point') drawPoint(g.coordinates);
-      else if (g.type === 'MultiPoint') g.coordinates.forEach(drawPoint);
+    const drawPolygon = (rings) => {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('class', 'lens-poly');
+      p.setAttribute('d', rings.map(r => ringToPath(r) + ' Z').join(' '));
+      p.setAttribute('fill', style.fillColor);
+      p.setAttribute('fill-opacity', String(style.fillOpacity));
+      p.setAttribute('stroke', style.lineColor);
+      p.setAttribute('stroke-width', String(style.lineWidth));
+      p.setAttribute('stroke-opacity', String(style.lineOpacity));
+      if (dashAttr) p.setAttribute('stroke-dasharray', dashAttr);
+      lensSvg.appendChild(p);
     };
 
-    collections.forEach(processFeature);
-  });
+    const drawLine = (coords) => {
+      const d = ringToPath(coords);
+      const grp = document.createElementNS(SVG_NS, 'g');
+      grp.setAttribute('class', 'lens-line-group');
+      grp.style.setProperty('--line-w', `${style.lineWidth}px`);
 
+      const casing = document.createElementNS(SVG_NS, 'path');
+      casing.setAttribute('class', 'lens-line-casing');
+      casing.setAttribute('d', d);
+      casing.setAttribute('stroke-width', String(Number(style.lineWidth) + 4));
+
+      const main = document.createElementNS(SVG_NS, 'path');
+      main.setAttribute('class', 'lens-line-main');
+      main.setAttribute('d', d);
+      main.setAttribute('stroke', style.lineColor);
+      main.setAttribute('stroke-width', String(style.lineWidth));
+      main.setAttribute('stroke-opacity', String(style.lineOpacity));
+      if (dashAttr) main.setAttribute('stroke-dasharray', dashAttr);
+
+      const hit = document.createElementNS(SVG_NS, 'path');
+      hit.setAttribute('class', 'lens-line-hit');
+      hit.setAttribute('d', d);
+
+      grp.append(casing, main, hit);
+      lensSvg.appendChild(grp);
+    };
+
+    const drawPoint = (coord) => {
+      const el = document.createElement('div');
+      el.className = 'place-node';
+      el.style.setProperty('--p-color', style.pointColor);
+      el.innerHTML = `<div class="place-ring"><div class="place-core"></div></div><div class="place-card">${label}<small>${props.tag || fallbackTag}</small></div>`;
+      forwardWheelToMap(el);
+      lensPointsOverlay.appendChild(el);
+      lensPointEntries.push({ coords: coord, el });
+    };
+
+    if (g.type === 'Polygon') drawPolygon(g.coordinates);
+    else if (g.type === 'MultiPolygon') g.coordinates.forEach(drawPolygon);
+    else if (g.type === 'LineString') drawLine(g.coordinates);
+    else if (g.type === 'MultiLineString') g.coordinates.forEach(drawLine);
+    else if (g.type === 'Point') drawPoint(g.coordinates);
+    else if (g.type === 'MultiPoint') g.coordinates.forEach(drawPoint);
+  };
+
+  collections.forEach(processFeature);
   updateLens();
 }
 
@@ -599,8 +496,8 @@ function updateLens() {
   if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
 
   if (state.lensMode === 'place') {
-    studioSvg.style.display = 'none';
-    studioPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
+    lensSvg.style.display = 'none';
+    lensPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
 
     let closestDist = Infinity, foundInside = false;
     PLACES.forEach(p => {
@@ -624,13 +521,13 @@ function updateLens() {
 
   PLACES.forEach(p => placeNodes.get(p.id).classList.remove('revealed'));
 
-  if (state.lensMode === 'studio' && state.activeStudios.size > 0) {
-    studioSvg.style.display = 'block';
-    studioSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
-    studioSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+  if (state.lensMode === 'studio' || state.lensMode === 'networks') {
+    lensSvg.style.display = 'block';
+    lensSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+    lensSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
 
     let foundPt = false;
-    studioPointEntries.forEach(({ coords, el }) => {
+    lensPointEntries.forEach(({ coords, el }) => {
       const pt = map.project(coords);
       el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
       const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
@@ -640,59 +537,21 @@ function updateLens() {
 
     lensEl.classList.toggle('locked', foundPt);
     lensEl.classList.remove('warm');
-    lensHint.textContent = 'Sweep to reveal studio layers';
+    lensHint.textContent = state.lensMode === 'studio' ? 'Sweep to reveal studio' : 'Sweep to reveal networks';
   } else {
-    studioSvg.style.display = 'none';
-    studioPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
+    lensSvg.style.display = 'none';
+    lensPointEntries.forEach(({ el }) => el.classList.remove('revealed'));
   }
 }
 
 window.addEventListener('mousemove', e => { state.mouseX = e.clientX; state.mouseY = e.clientY; if (state.lensMode) updateLens(); });
 map.on('move', () => {
   if (state.lensMode === 'place') updateLens();
-  else if (state.lensMode === 'studio') renderStudioLensFeatures();
+  else if (state.lensMode === 'studio' || state.lensMode === 'networks') renderLensVectorFeatures();
 });
 
 // =========================================================
-// 6. DECK.GL RENDERER (Organic Mist + Exploded Split Axo)
-// =========================================================
-function updateDeck(smoothMs = 450) {
-  const layers = [];
-  if (state.showVectors) {
-    state.activeVectors.forEach(vecKey => {
-      const cfg = VECTOR_CONFIGS[vecKey], intensity = cfg.curve(state.hour);
-      layers.push(new IconLayer({
-        id: `vec-mist-${vecKey}`, data: VECTOR_PARTICLES[vecKey],
-        iconAtlas: MIST_ATLAS, iconMapping: MIST_MAPPING, getIcon: () => 'mist', sizeUnits: 'pixels',
-        getPosition: d => [d.offLon + (d.peakLon - d.offLon) * intensity, d.offLat + (d.peakLat - d.offLat) * intensity],
-        getSize: d => (6 + 13 * intensity) * d.sizeWeight * (cfg.sizeScale || 1),
-        getColor: d => [...cfg.color, Math.min(255, Math.round((12 + 64 * intensity) * d.alphaWeight * (cfg.opacityScale || 1)))],
-        transitions: smoothMs > 0 ? { getPosition: smoothMs, getSize: smoothMs, getColor: smoothMs } : undefined,
-        updateTriggers: { getPosition: [state.hour], getSize: [state.hour, cfg.sizeScale], getColor: [state.hour, cfg.color, cfg.opacityScale] }
-      }));
-    });
-  }
-
-  if (state.viewMode === 'split') {
-    const floorData = SPLIT_FLOORS.map((f, idx) => ({ ...f, polygon: SPLIT_FOOTPRINT.map(([lng, lat]) => [lng, lat, idx * 24]) }));
-    const guideLines = SPLIT_FOOTPRINT.map(([lng, lat]) => ({ src: [lng, lat, 0], dst: [lng, lat, (SPLIT_FLOORS.length - 1) * 24 + 4] }));
-    layers.push(new LineLayer({ id: 'split-axo-guides', data: guideLines, getSourcePosition: d => d.src, getTargetPosition: d => d.dst, getColor: [15, 23, 42, 130], getWidth: 1.5 }));
-    layers.push(new PolygonLayer({
-      id: 'split-axo-floors', data: floorData, extruded: true, wireframe: true, pickable: true,
-      getPolygon: d => d.polygon, getElevation: 3.2, getFillColor: d => d.color, getLineColor: [15, 23, 42, 220], lineWidthMinPixels: 1.5,
-      onHover: info => {
-        const tip = document.getElementById('hover-tip');
-        if (info.object) { tip.style.display = 'block'; tip.style.left = `${info.x + 14}px`; tip.style.top = `${info.y + 14}px`; tip.innerHTML = `<strong>Split Axonometric</strong><br/>${info.object.name}`; }
-        else tip.style.display = 'none';
-      }
-    }));
-  }
-  deckOverlay.setProps({ layers });
-}
-updateDeck(0);
-
-// =========================================================
-// 7. EDIT MODE, LIVE STYLE EDITOR, EXTENT SETTER & SAVE MODAL
+// 5. EDIT MODE, LIVE STYLE EDITOR, EXTENT SETTER & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
@@ -719,25 +578,12 @@ function openStyleEditor(kind, id) {
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
       makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); })
     );
-  } else if (kind === 'vector') {
-    const cfg = VECTOR_CONFIGS[id];
-    document.getElementById('style-title').textContent = `Edit Vector: ${id.toUpperCase()}`;
-    const cur = { hex: rgbToHex(cfg.color), sizeScale: cfg.sizeScale || 1, opacityScale: cfg.opacityScale || 1 };
+  } else if (kind === 'studio' || kind === 'networks') {
+    const s = { ...lensLayerStyles[kind] };
+    document.getElementById('style-title').textContent = `Edit ${kind === 'studio' ? 'Studio' : 'Networks'} Style`;
     const update = () => {
-      cfg.color = hexToRgb(cur.hex); cfg.sizeScale = cur.sizeScale; cfg.opacityScale = cur.opacityScale;
-      workingConfig.styles[`vec-${id}`] = { ...cur }; hasUnsavedChanges = true; updateDeck(0);
-    };
-    styleControlsEl.append(
-      makeColorField('Mist Color', cur.hex, v => { cur.hex = v; update(); }),
-      makeRangeField('Particle Size', cur.sizeScale, 0.4, 2.5, 0.1, v => { cur.sizeScale = v; update(); }),
-      makeRangeField('Mist Opacity', cur.opacityScale, 0.2, 2.2, 0.1, v => { cur.opacityScale = v; update(); })
-    );
-  } else if (kind === 'studio') {
-    const s = { ...studioStyles[id] };
-    document.getElementById('style-title').textContent = `Edit Studio: ${STUDIO_DATA[id].label}`;
-    const update = () => {
-      studioStyles[id] = { ...s }; workingConfig.styles[`studio-${id}`] = { ...s };
-      hasUnsavedChanges = true; renderStudioLensFeatures();
+      lensLayerStyles[kind] = { ...s }; workingConfig.styles[kind] = { ...s };
+      hasUnsavedChanges = true; renderLensVectorFeatures();
     };
     const fillGrp = makeGroup('Polygon Fill');
     fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
@@ -868,8 +714,21 @@ document.getElementById('btn-discard-edits').addEventListener('click', () => {
 });
 
 // =========================================================
-// 8. TIME SLIDER, BOTTOM DOCK, ADD DATA & ANNOTATIONS
+// 6. TIME SLIDER, BOTTOM DOCK, "COMING SOON" & ANNOTATIONS
 // =========================================================
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+// Vector button + its hover buttons -> "Coming Soon!"
+document.getElementById('orb-vector').addEventListener('click', () => showToast('Coming Soon!'));
+document.querySelectorAll('[data-vec-soon]').forEach(b => b.addEventListener('click', () => showToast('Coming Soon!')));
+
 const slider = document.getElementById('time-slider');
 const clockEl = document.getElementById('clock-readout');
 const nowBtn = document.getElementById('btn-now');
@@ -879,8 +738,8 @@ function syncClockUI() {
   slider.value = state.hour; clockEl.textContent = formatHour(state.hour);
   nowBtn.classList.toggle('is-now', Math.abs(state.hour - getNowHour()) < 0.2);
 }
-slider.addEventListener('input', e => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = Number(e.target.value); syncClockUI(); updateDeck(380); });
-nowBtn.addEventListener('click', () => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = getNowHour(); syncClockUI(); updateDeck(500); });
+slider.addEventListener('input', e => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = Number(e.target.value); syncClockUI(); });
+nowBtn.addEventListener('click', () => { state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; state.hour = getNowHour(); syncClockUI(); });
 
 let lastFrame = 0;
 function timelapseStep(ts) {
@@ -890,7 +749,7 @@ function timelapseStep(ts) {
   const targetNow = getNowHour();
   state.hour += dt * 1.8;
   if (state.hour >= targetNow) { state.hour = targetNow; state.playing = false; playBtn.classList.remove('playing'); playBtn.textContent = '▶'; }
-  syncClockUI(); updateDeck(0);
+  syncClockUI();
   if (state.playing) requestAnimationFrame(timelapseStep);
 }
 playBtn.addEventListener('click', () => {
@@ -907,72 +766,35 @@ document.getElementById('orb-baseline').addEventListener('click', e => {
   document.querySelectorAll('#baseline-orbit .sub-orb').forEach(b => b.classList.toggle('on', state.showBaseline));
 });
 
-const vecClassMap = { sound: 'on-sound', congestion: 'on-congestion', uhi: 'on-uhi', traffic: 'on-traffic' };
-document.querySelectorAll('[data-vec]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const v = btn.dataset.vec;
-    if (state.activeVectors.has(v)) { state.activeVectors.delete(v); btn.classList.remove(vecClassMap[v]); }
-    else { state.activeVectors.add(v); btn.classList.add(vecClassMap[v]); state.showVectors = true; document.getElementById('orb-vector').classList.add('active'); }
-    updateDeck(300);
-  });
-});
-document.getElementById('orb-vector').addEventListener('click', e => { state.showVectors = !state.showVectors; e.currentTarget.classList.toggle('active', state.showVectors); updateDeck(250); });
-
-// Place Orb toggles Place Discovery Lens
-document.getElementById('orb-place').addEventListener('click', () => {
-  state.lensMode = state.lensMode === 'place' ? null : 'place';
+function setLensMode(mode) {
+  state.lensMode = state.lensMode === mode ? null : mode;
   document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
   document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
-  renderStudioLensFeatures();
-  updateLens();
-});
+  document.getElementById('orb-networks').classList.toggle('active', state.lensMode === 'networks');
 
-// Studio Orb & Sub-Orbs toggle Studio Discovery Lens
-const studioClassMap = { blueatlas: 'on-blue', renaturalisation: 'on-renat', hydropulse: 'on-hydro' };
-function syncStudioUI() {
   const banner = document.getElementById('spec-banner');
-  const active = state.lensMode === 'studio' && state.activeStudios.size > 0;
-  document.getElementById('orb-studio').classList.toggle('active', active);
-  document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
-  if (!active) banner.style.display = 'none';
-  else { banner.textContent = `STUDIO LENS (SPECULATIVE): ${[...state.activeStudios].map(k => STUDIO_DATA[k].label).join(' · ')}`; banner.style.display = 'block'; }
-  renderStudioLensFeatures();
+  if (state.lensMode === 'studio') { banner.textContent = 'STUDIO LENS (SPECULATIVE)'; banner.style.display = 'block'; }
+  else if (state.lensMode === 'networks') { banner.textContent = 'NETWORKS LENS'; banner.style.display = 'block'; }
+  else banner.style.display = 'none';
+
+  renderLensVectorFeatures();
+  updateLens();
 }
 
-document.getElementById('orb-studio').addEventListener('click', () => {
-  if (state.lensMode === 'studio') {
-    state.lensMode = null;
-  } else {
-    state.lensMode = 'studio';
-    if (!state.activeStudios.size) {
-      state.activeStudios.add('blueatlas');
-      document.querySelector('[data-studio="blueatlas"]')?.classList.add('on-blue');
-    }
-  }
-  syncStudioUI();
-});
+document.getElementById('orb-place').addEventListener('click', () => setLensMode('place'));
+document.getElementById('orb-studio').addEventListener('click', () => setLensMode('studio'));
+document.getElementById('orb-networks').addEventListener('click', () => setLensMode('networks'));
 
-document.querySelectorAll('[data-studio]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const s = btn.dataset.studio;
-    const on = !state.activeStudios.has(s);
-    if (on) { state.activeStudios.add(s); state.lensMode = 'studio'; }
-    else { state.activeStudios.delete(s); if (!state.activeStudios.size && state.lensMode === 'studio') state.lensMode = null; }
-    btn.classList.toggle(studioClassMap[s], on);
-    syncStudioUI();
-  });
-});
-
+// View Mode: Ortho, Axo, Perspective only
 function setViewMode(mode, customCam) {
   state.viewMode = mode;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
   const presets = {
-    ortho: { pitch: 0, bearing: 0, zoom: 14.4 }, axo: { pitch: 58, bearing: -35, zoom: 14.8 },
-    split: { center: [72.8568, 19.2813], pitch: 60, bearing: -42, zoom: 17.4 },
-    '3d':  { pitch: 72, bearing: 20, zoom: 16.5 }, splat: { center: [72.8645, 19.2782], pitch: 66, bearing: 25, zoom: 17.2 }
+    ortho:       { pitch: 0, bearing: 0, zoom: 14.4 },
+    axo:         { pitch: 58, bearing: -35, zoom: 14.8 },
+    perspective: { pitch: 74, bearing: 18, zoom: 16.4 }
   };
   map.flyTo({ ...(customCam || presets[mode]), duration: 1100 });
-  updateDeck(300);
 }
 document.querySelectorAll('[data-view]').forEach(btn => {
   btn.addEventListener('click', () => { state.activePlaceId = null; setViewMode(btn.dataset.view); updateLens(); });
