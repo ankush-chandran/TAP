@@ -14,13 +14,27 @@
       "fillOpacity": 0.28,
       "lineColor": "#020203",
       "lineWidth": 0.5,
-      "lineOpacity": 0.9,
+      "lineOpacity": 1,
       "lineDash": "solid",
       "pointColor": "#2563eb",
       "pointRadius": 5,
+      "pointScale": 1,
+      "dotSize": 14,
       "pointOpacity": 0.95,
       "pointStrokeColor": "#ffffff",
-      "pointStrokeWidth": 1.5
+      "pointStrokeWidth": 1.5,
+      "labelField": "",
+      "showTooltip": false,
+      "tooltipFields": [
+        "name",
+        "description"
+      ],
+      "ttTheme": "dark",
+      "ttFont": "sans",
+      "ttFontSize": 12,
+      "ttBoxWidth": 230,
+      "ttPadding": 8,
+      "ttRadius": 10
     },
     "baseline-mbmc-all-lakes-geojson": {
       "fillColor": "#2563eb",
@@ -36,9 +50,11 @@
       "pointStrokeWidth": 0.5
     },
     "basemap": {
-      "opacity": 0.7,
-      "brightness": 1.13,
-      "saturation": 0.1
+      "opacity": 0.6,
+      "brightness": 1.09,
+      "saturation": 0.05,
+      "lensSize": 220,
+      "edgeScale": 0.3
     },
     "fnftp": {
       "fillColor": "#f87171",
@@ -91,6 +107,60 @@
       "ttBoxWidth": 230,
       "ttPadding": 8,
       "ttRadius": 10
+    },
+    "place": {
+      "fillColor": "#f43f5e",
+      "fillOpacity": 0.28,
+      "lineColor": "#f43f5e",
+      "lineWidth": 3.5,
+      "lineOpacity": 0.9,
+      "lineDash": "solid",
+      "pointColor": "#f43f5e",
+      "pointRadius": 5,
+      "pointScale": 1,
+      "dotSize": 14,
+      "pointOpacity": 0.95,
+      "pointStrokeColor": "#ffffff",
+      "pointStrokeWidth": 1.5,
+      "labelField": "name",
+      "showTooltip": false,
+      "tooltipFields": [
+        "name",
+        "description"
+      ],
+      "ttTheme": "glass",
+      "ttFont": "sans",
+      "ttFontSize": 11,
+      "ttBoxWidth": 230,
+      "ttPadding": 5,
+      "ttRadius": 6
+    },
+    "studio": {
+      "fillColor": "#5abfb6",
+      "fillOpacity": 0.28,
+      "lineColor": "#0d9488",
+      "lineWidth": 3.5,
+      "lineOpacity": 0.9,
+      "lineDash": "solid",
+      "pointColor": "#0d9488",
+      "pointRadius": 5,
+      "pointScale": 1,
+      "dotSize": 14,
+      "pointOpacity": 0.95,
+      "pointStrokeColor": "#ffffff",
+      "pointStrokeWidth": 1.5,
+      "labelField": "name",
+      "showTooltip": true,
+      "tooltipFields": [
+        "name",
+        "description"
+      ],
+      "ttTheme": "dark",
+      "ttFont": "sans",
+      "ttFontSize": 11.5,
+      "ttBoxWidth": 170,
+      "ttPadding": 7,
+      "ttRadius": 4
     }
   }
 }
