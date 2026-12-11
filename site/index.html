@@ -12,13 +12,14 @@
        ============================================================ */
     :root {
       --map-bg-color: #f6f5f0;
-      --map-opacity: 0.75;
-      --map-saturation: 0.15;
-      --map-brightness: 1.08;
+      --map-opacity: 0.72;
+      --map-saturation: 1;
+      --map-brightness: 1.06;
       --map-contrast: 1.02;
 
-      --lens-opacity: 0.85;
-      --lens-saturation: 12;
+      --lens-opacity: 0.9;
+      --lens-saturation: 2.2;
+      --lens-feature-saturation: 1.35;
       --lens-size: 220px;
 
       --place-scale-default: 0.75;
@@ -126,8 +127,8 @@
       transform: translate(-50%, -50%); opacity: var(--lens-opacity);
       border: 1.5px solid rgba(15,23,42,0.38);
       background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(251,191,36,0.05) 70%, rgba(15,23,42,0.10) 100%);
-      backdrop-filter: saturate(var(--lens-saturation)) contrast(1.1);
-      -webkit-backdrop-filter: saturate(var(--lens-saturation)) contrast(1.1);
+      backdrop-filter: saturate(var(--lens-saturation)) contrast(1.08);
+      -webkit-backdrop-filter: saturate(var(--lens-saturation)) contrast(1.08);
       box-shadow: inset 0 0 24px rgba(255,255,255,0.35), 0 10px 30px rgba(15,23,42,0.14);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
@@ -142,8 +143,11 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Lens SVG Overlay */
-    #lens-svg { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 16; pointer-events: none; }
+    /* Lens SVG Overlay (Features under lens reflect --lens-feature-saturation) */
+    #lens-svg {
+      display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 16; pointer-events: none;
+      filter: saturate(var(--lens-feature-saturation));
+    }
     .lens-poly { pointer-events: painted; cursor: pointer; transition: fill-opacity 0.16s ease, stroke-width 0.16s ease; }
     .lens-poly:hover { fill-opacity: 0.5 !important; stroke-width: 3.5px !important; }
     .lens-line-group { cursor: pointer; }
@@ -171,7 +175,10 @@
     .tt-theme-minimal { background: #ffffff; color: #0f172a; border: 1.2px solid #0f172a; box-shadow: none; }
 
     /* Zoom-Scaled Point Markers */
-    #lens-points-overlay, #fnftp-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
+    #lens-points-overlay, #fnftp-overlay {
+      position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden;
+      filter: saturate(var(--lens-feature-saturation));
+    }
     .place-node {
       position: absolute; transform: translate(-50%, -50%);
       opacity: 0; pointer-events: none; cursor: pointer;

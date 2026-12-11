@@ -22,7 +22,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v6';
+const STORAGE_KEY = 'atlas_site_config_v7';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -134,6 +134,7 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     clickZoom: null,
     clickPitch: null,
     clickBearing: null,
+    lensSaturation: 1.35,
     pcPointSize: 2.5,
     pcSparseness: 1,
     pcSaturation: 1.0,
@@ -184,14 +185,23 @@ const lensCollections = {
 const fnftpCollections = [];
 
 const lensLayerStyles = {
-  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5 }),
-  networks: defaultLayerStyle('#6366f1', { showTooltip: true }),
-  studio:   defaultLayerStyle('#0d9488', { showTooltip: true }),
-  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14 })
+  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.4 }),
+  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.4 }),
+  studio:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4 }),
+  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.4 })
 };
 
 const layerMetaMap = new Map();
 const baselineIds = [];
+
+function syncLensFeatureSaturation() {
+  const activeMode = state.lensMode;
+  if (activeMode && lensLayerStyles[activeMode]?.lensSaturation != null) {
+    document.documentElement.style.setProperty('--lens-feature-saturation', lensLayerStyles[activeMode].lensSaturation);
+  } else {
+    document.documentElement.style.setProperty('--lens-feature-saturation', 1.35);
+  }
+}
 
 function adjustColorSaturation(r, g, b, satFactor) {
   const sat = Number(satFactor ?? 1.0);
@@ -806,7 +816,6 @@ function applyBasemapStyle(bm) {
   if (!bm) return;
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
-  if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
   if (bm.lensSize != null) {
     document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
@@ -837,6 +846,7 @@ function applyAllSavedStyles() {
     if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] };
   });
   applyBasemapStyle(workingConfig.styles.basemap);
+  syncLensFeatureSaturation();
   renderLensFeatures();
   renderFnftpPoints();
   syncBaselineLensVisibility();
@@ -1649,10 +1659,9 @@ function openStyleEditor(kind, id, keepOpen = false) {
   if (kind === 'basemap') {
     document.getElementById('style-title').textContent = 'Edit Base Map & Lens';
     const cur = {
-      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.75,
-      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.08,
-      saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
-      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 12,
+      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.72,
+      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.06,
+      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 2.2,
       lensSize: ATLAS_TUNING.lensRadiusPx * 2,
       edgeScale: 1.0,
       clipToLens: false,
@@ -1682,8 +1691,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
       clipChk,
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
-      makeRangeField('Lens Saturation', cur.lensSaturation, 0, 20, 0.5, v => { cur.lensSaturation = v; update(); }),
+      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
@@ -1697,6 +1705,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
       lensLayerStyles[key] = { ...s };
       workingConfig.styles[key] = { ...s };
       hasUnsavedChanges = true;
+      syncLensFeatureSaturation();
       if (key === 'fnftp') renderFnftpPoints(); else renderLensFeatures();
       syncDeckPointClouds();
       if (openStyleEditorCurrentRebuild) {
@@ -1704,6 +1713,12 @@ function openStyleEditor(kind, id, keepOpen = false) {
         openStyleEditor(kind, id, true);
       }
     };
+
+    const lensGrp = makeGroup('Lens Appearance & Saturation');
+    lensGrp.appendChild(
+      makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.4, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); })
+    );
+    styleControlsEl.appendChild(lensGrp);
 
     if (key !== 'fnftp') {
       const fillGrp = makeGroup('Polygon Fill');
@@ -1901,6 +1916,7 @@ function setLensMode(mode) {
   document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
   document.getElementById('orb-fnftp').classList.toggle('active', state.lensMode === 'fnftp');
 
+  syncLensFeatureSaturation();
   renderLensFeatures();
   renderFnftpPoints();
   syncBaselineLensVisibility();
