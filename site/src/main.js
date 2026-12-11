@@ -22,7 +22,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v5';
+const STORAGE_KEY = 'atlas_site_config_v6';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -53,7 +53,7 @@ let repoDataLoaded = false;
 
 async function syncRepoConfig() {
   try {
-    const res = await fetch(`./data/site-config.json?v=${Date.now()}`);
+    const res = await fetch(`./data/site-config.json?v=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     const repoCfg = await res.json();
     savedConfig = {
@@ -277,7 +277,7 @@ function parsePlyBuffer(arrayBuffer) {
       if (inVertexElement) vertexCount = Number(parts[2]) || 0;
     } else if (inVertexElement && line.startsWith('property ')) {
       const parts = line.split(/\s+/);
-      props.push({ type: parts[1], name: parts[parts.length - 1] });
+      props.push({ type: parts[1].toLowerCase(), name: parts[parts.length - 1].toLowerCase() });
     }
   }
   if (!vertexCount) return null;
@@ -293,6 +293,14 @@ function parsePlyBuffer(arrayBuffer) {
   const rawColors = [];
   const hasColor = rIdx !== -1 && gIdx !== -1 && bIdx !== -1;
 
+  const normalizeColor = (val, type) => {
+    if (!Number.isFinite(val)) return 128;
+    if ((type === 'float' || type === 'float32' || type === 'double' || type === 'float64') && val >= 0 && val <= 1) {
+      return Math.max(0, Math.min(255, Math.round(val * 255)));
+    }
+    return Math.max(0, Math.min(255, Math.round(val)));
+  };
+
   if (isAscii) {
     const bodyLines = decoder.decode(bytes.slice(headerEnd)).split(/\r?\n/);
     let pCount = 0;
@@ -306,15 +314,23 @@ function parsePlyBuffer(arrayBuffer) {
       if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
       rawPositions.push(vx, vy, vz);
       if (hasColor) {
-        rawColors.push(Number(tok[rIdx]) || 120, Number(tok[gIdx]) || 120, Number(tok[bIdx]) || 120);
+        rawColors.push(
+          normalizeColor(Number(tok[rIdx]), props[rIdx].type),
+          normalizeColor(Number(tok[gIdx]), props[gIdx].type),
+          normalizeColor(Number(tok[bIdx]), props[bIdx].type)
+        );
       }
       pCount++;
     }
   } else {
-    const view = new DataView(bytes.buffer, bytes.byteOffset + headerEnd);
+    const bodyByteOffset = bytes.byteOffset + headerEnd;
+    const bodyByteLength = bytes.byteLength - headerEnd;
+    if (bodyByteLength <= 0) return null;
+    const view = new DataView(bytes.buffer, bodyByteOffset, bodyByteLength);
     const typeSize = t =>
       t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8' ? 1 :
-      t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16' ? 2 : 4;
+      t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16' ? 2 :
+      t === 'double' || t === 'float64' ? 8 : 4;
     const offsets = [];
     let stride = 0;
     for (const p of props) {
@@ -342,9 +358,9 @@ function parsePlyBuffer(arrayBuffer) {
       rawPositions.push(vx, vy, vz);
       if (hasColor) {
         rawColors.push(
-          readVal(base + offsets[rIdx], props[rIdx].type),
-          readVal(base + offsets[gIdx], props[gIdx].type),
-          readVal(base + offsets[bIdx], props[bIdx].type)
+          normalizeColor(readVal(base + offsets[rIdx], props[rIdx].type), props[rIdx].type),
+          normalizeColor(readVal(base + offsets[gIdx], props[gIdx].type), props[gIdx].type),
+          normalizeColor(readVal(base + offsets[bIdx], props[bIdx].type), props[bIdx].type)
         );
       }
     }
@@ -791,6 +807,7 @@ function applyBasemapStyle(bm) {
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
   if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
+  if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
   if (bm.lensSize != null) {
     document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
     ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
@@ -1635,6 +1652,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
       opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.75,
       brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.08,
       saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
+      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 12,
       lensSize: ATLAS_TUNING.lensRadiusPx * 2,
       edgeScale: 1.0,
       clipToLens: false,
@@ -1665,6 +1683,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
       makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
+      makeRangeField('Lens Saturation', cur.lensSaturation, 0, 20, 0.5, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
