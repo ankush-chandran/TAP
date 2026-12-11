@@ -18,7 +18,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v2';
+const STORAGE_KEY = 'atlas_site_config_v3';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -101,6 +101,7 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     pointColor: color, pointRadius: 5, pointScale: 1.0, dotSize: 14,
     pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
     labelField: 'name',
+    clipToLens: true,
     showTooltip: true,
     tooltipFields: ['name', 'description'],
     ttTheme: 'dark',
@@ -185,7 +186,6 @@ function detectGeometries(geojson) {
   return geom;
 }
 
-// Helper to apply custom tooltip theme, font, text size, box width, padding & radius
 function applyTooltipBoxStyle(el, s) {
   el.classList.remove('tt-theme-dark', 'tt-theme-light', 'tt-theme-glass', 'tt-theme-minimal');
   el.classList.add('tt-box', `tt-theme-${s.ttTheme || 'dark'}`);
@@ -197,7 +197,7 @@ function applyTooltipBoxStyle(el, s) {
 }
 
 // =========================================================
-// 4. BASELINE GEOJSON LAYERS (Zoom-Scaled + Labels + Delayed Tooltip)
+// 4. BASELINE GEOJSON LAYERS (Lens Clipping + Zoom Scale + Delayed Tooltip)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
 let ttTimer = null;
@@ -252,7 +252,13 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
 
   const geom = detectGeometries(geojson);
   const propKeys = collectPropertyKeys([geojson]);
-  const style = { ...defaultLayerStyle(baseColor, { labelField: '', showTooltip: false }), ...(workingConfig.styles[id] || {}) };
+  const savedLayerStyle = workingConfig.styles[id] || {};
+  const defaultClip = workingConfig.styles.basemap?.clipToLens ?? true;
+  const style = {
+    ...defaultLayerStyle(baseColor, { labelField: '', clipToLens: defaultClip, showTooltip: false }),
+    ...savedLayerStyle
+  };
+
   map.addSource(srcId, { type: 'geojson', data: geojson });
   const subLayerIds = [];
 
@@ -339,16 +345,99 @@ function applyGeoLayerStyle(id, s) {
     map.setLayoutProperty(`${info.srcId}-label`, 'text-size', zoomTxt);
     if (s.labelField) map.setLayoutProperty(`${info.srcId}-label`, 'text-field', ['get', s.labelField]);
   }
+  syncBaselineLensVisibility();
 }
 
 function setGeoLayerVisibility(id, visible) {
   const info = layerMetaMap.get(id);
   if (!info) return;
   info.visible = visible;
-  info.subLayerIds.forEach(lid => {
-    if (!map.getLayer(lid)) return;
-    if (lid.endsWith('-label')) map.setLayoutProperty(lid, 'visibility', visible && info.style.labelField ? 'visible' : 'none');
-    else map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
+  if (!visible) {
+    info.subLayerIds.forEach(lid => {
+      if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none');
+    });
+    return;
+  }
+  syncBaselineLensVisibility();
+}
+
+function isLngLatInsideLens(lngLat) {
+  if (state.mouseX < 0 || state.mouseY < 0) return false;
+  const pt = map.project(lngLat);
+  return Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) <= ATLAS_TUNING.lensRadiusPx;
+}
+
+function getFeatureSampleLngLat(feat) {
+  const g = feat?.type === 'Feature' ? feat.geometry : feat;
+  if (!g) return null;
+  if (g.type === 'Point') return g.coordinates;
+  if (g.type === 'MultiPoint') return g.coordinates?.[0] || null;
+  const ring =
+    g.type === 'LineString' ? g.coordinates :
+    g.type === 'MultiLineString' ? g.coordinates?.[0] :
+    g.type === 'Polygon' ? g.coordinates?.[0] :
+    g.type === 'MultiPolygon' ? g.coordinates?.[0]?.[0] : null;
+  if (!Array.isArray(ring) || !ring.length) return null;
+  const sum = ring.reduce((acc, c) => [acc[0] + c[0], acc[1] + c[1]], [0, 0]);
+  return [sum[0] / ring.length, sum[1] / ring.length];
+}
+
+function syncBaselineLensVisibility() {
+  const anyClipped = baselineIds.some(id => {
+    const info = layerMetaMap.get(id);
+    return info && info.visible && Boolean(info.style.clipToLens);
+  });
+
+  if (state.lensMode === null) {
+    if (anyClipped && state.showBaseline) {
+      lensEl.style.display = 'block';
+      lensEl.style.left = `${state.mouseX}px`;
+      lensEl.style.top = `${state.mouseY}px`;
+      lensHint.textContent = 'Sweep to reveal baseline';
+    } else {
+      lensEl.style.display = 'none';
+    }
+  }
+
+  baselineIds.forEach(id => {
+    const info = layerMetaMap.get(id);
+    if (!info) return;
+
+    if (!info.visible || !state.showBaseline) {
+      info.subLayerIds.forEach(lid => {
+        if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none');
+      });
+      return;
+    }
+
+    if (!info.style.clipToLens) {
+      info.subLayerIds.forEach(lid => {
+        if (!map.getLayer(lid)) return;
+        if (lid.endsWith('-label')) {
+          map.setLayoutProperty(lid, 'visibility', info.style.labelField ? 'visible' : 'none');
+        } else {
+          map.setLayoutProperty(lid, 'visibility', 'visible');
+        }
+      });
+      return;
+    }
+
+    const src = map.getSource(info.srcId);
+    const rawData = src?._data;
+    const feats = rawData?.type === 'FeatureCollection' ? rawData.features || [] : rawData ? [rawData] : [];
+    const insideLens = feats.some(f => {
+      const anchor = getFeatureSampleLngLat(f);
+      return anchor && isLngLatInsideLens(anchor);
+    });
+
+    info.subLayerIds.forEach(lid => {
+      if (!map.getLayer(lid)) return;
+      if (lid.endsWith('-label')) {
+        map.setLayoutProperty(lid, 'visibility', insideLens && info.style.labelField ? 'visible' : 'none');
+      } else {
+        map.setLayoutProperty(lid, 'visibility', insideLens ? 'visible' : 'none');
+      }
+    });
   });
 }
 
@@ -369,6 +458,13 @@ function applyBasemapStyle(bm) {
       16, ATLAS_TUNING.buildingEdgeWidthMax * k
     ]);
   }
+  if (bm.clipToLens != null) {
+    baselineIds.forEach(bid => {
+      const info = layerMetaMap.get(bid);
+      if (info) info.style.clipToLens = Boolean(bm.clipToLens);
+    });
+  }
+  syncBaselineLensVisibility();
 }
 
 function applyAllSavedStyles() {
@@ -381,6 +477,7 @@ function applyAllSavedStyles() {
   applyBasemapStyle(workingConfig.styles.basemap);
   renderLensFeatures();
   renderFnftpPoints();
+  syncBaselineLensVisibility();
 }
 
 map.on('style.load', () => {
@@ -516,6 +613,7 @@ async function loadRepoLayers() {
     }
     renderLensFeatures();
     renderFnftpPoints();
+    syncBaselineLensVisibility();
   } catch {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
   }
@@ -789,15 +887,22 @@ function updateLens() {
   }
 }
 
-window.addEventListener('mousemove', e => { state.mouseX = e.clientX; state.mouseY = e.clientY; if (state.lensMode) updateLens(); });
+window.addEventListener('mousemove', e => {
+  state.mouseX = e.clientX;
+  state.mouseY = e.clientY;
+  if (state.lensMode) updateLens();
+  syncBaselineLensVisibility();
+});
+
 map.on('move', () => {
   syncZoomScale();
   if (state.lensMode === 'fnftp') updateLens();
   else if (state.lensMode) renderLensFeatures();
+  syncBaselineLensVisibility();
 });
 
 // =========================================================
-// 7. EDIT MODE, STYLE + SIZE + TOOLTIP EDITOR & SAVE MODAL
+// 7. EDIT MODE, STYLE + SIZE + CLIP + TOOLTIP EDITOR & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
@@ -857,14 +962,31 @@ function openStyleEditor(kind, id) {
       saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
       lensSize: ATLAS_TUNING.lensRadiusPx * 2,
       edgeScale: 1.0,
+      clipToLens: true,
       ...(workingConfig.styles.basemap || {})
     };
     const update = () => {
-      workingConfig.styles.basemap = { ...cur }; hasUnsavedChanges = true;
+      workingConfig.styles.basemap = { ...cur };
+      hasUnsavedChanges = true;
       applyBasemapStyle(cur);
       updateLens();
     };
+    const clipChk = document.createElement('label');
+    clipChk.className = 'chk-row';
+    clipChk.innerHTML = `<input type="checkbox" ${cur.clipToLens !== false ? 'checked' : ''} /> <strong>Clip Baseline to Lens</strong>`;
+    clipChk.querySelector('input').addEventListener('change', e => {
+      cur.clipToLens = e.target.checked;
+      baselineIds.forEach(bid => {
+        const info = layerMetaMap.get(bid);
+        if (info) {
+          info.style.clipToLens = cur.clipToLens;
+          workingConfig.styles[bid] = { ...info.style };
+        }
+      });
+      update();
+    });
     styleControlsEl.append(
+      clipChk,
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
       makeRangeField('Map Saturation', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
@@ -909,6 +1031,12 @@ function openStyleEditor(kind, id) {
     document.getElementById('style-title').textContent = `Edit Style: ${info.title}`;
     const s = { ...info.style };
     const update = () => { workingConfig.styles[id] = { ...s }; hasUnsavedChanges = true; applyGeoLayerStyle(id, s); };
+
+    const clipChk = document.createElement('label');
+    clipChk.className = 'chk-row';
+    clipChk.innerHTML = `<input type="checkbox" ${s.clipToLens !== false ? 'checked' : ''} /> <strong>Clip Layer to Lens</strong>`;
+    clipChk.querySelector('input').addEventListener('change', e => { s.clipToLens = e.target.checked; update(); });
+    styleControlsEl.appendChild(clipChk);
 
     if (info.geom.poly) {
       const grp = makeGroup('Polygon Fill');
@@ -1073,6 +1201,7 @@ document.getElementById('orb-baseline').addEventListener('click', e => {
   state.showBaseline = !state.showBaseline; e.currentTarget.classList.toggle('active', state.showBaseline);
   baselineIds.forEach(id => setGeoLayerVisibility(id, state.showBaseline));
   document.querySelectorAll('#baseline-orbit .sub-orb').forEach(b => b.classList.toggle('on', state.showBaseline));
+  syncBaselineLensVisibility();
 });
 
 function setLensMode(mode) {
@@ -1085,6 +1214,7 @@ function setLensMode(mode) {
 
   renderLensFeatures();
   renderFnftpPoints();
+  syncBaselineLensVisibility();
 }
 
 document.getElementById('orb-place').addEventListener('click', () => setLensMode('place'));
