@@ -141,7 +141,7 @@
       "ttBoxWidth": 230,
       "ttPadding": 5,
       "ttRadius": 6,
-      "ttDelay": 1
+      "ttDelay": 0.3
     },
     "studio": {
       "fillColor": "#5abfb6",
