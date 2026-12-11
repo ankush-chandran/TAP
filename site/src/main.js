@@ -186,7 +186,11 @@ const fnftpCollections = [];
 
 const lensLayerStyles = {
   place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.4 }),
-  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.4 }),
+  networks: defaultLayerStyle('#6366f1', {
+    showTooltip: true, lensSaturation: 1.4,
+    netLinks: true, netMode: 'nearest', netK: 2, netMaxKm: 0,
+    netColor: '#6366f1', netWidth: 0.8, netOpacity: 0.6, netDash: 'solid'
+  }),
   studio:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4 }),
   fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.4 })
 };
@@ -1144,6 +1148,80 @@ function ringToPath(ring) {
   }).join(' ');
 }
 
+// ---------- Network links between Networks-layer markers ----------
+// Topology is computed in lon/lat space (stable under pan/zoom) and cached; the lens SVG is already
+// clipped to the lens circle, so the links only ever appear inside the lens.
+let netEdgeCache = { key: '', edges: [] };
+
+function buildNetworkEdges(pts, mode, k, maxKm) {
+  const n = pts.length;
+  if (n < 2) return [];
+  const key = `${mode}|${k}|${maxKm}|${n}|${pts[0]}|${pts[n - 1]}`;
+  if (netEdgeCache.key === key) return netEdgeCache.edges;
+
+  const lat0 = pts.reduce((a, p) => a + p[1], 0) / n;
+  const cx = Math.cos(lat0 * Math.PI / 180);
+  const P = pts.map(p => [p[0] * cx, p[1]]);
+  const dist = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
+  const maxDeg = Number(maxKm) > 0 ? Number(maxKm) / 111.32 : Infinity;
+  const seen = new Set();
+  const edges = [];
+  const add = (i, j) => {
+    if (i === j || dist(i, j) > maxDeg) return;
+    const a = Math.min(i, j), b = Math.max(i, j), id = a * n + b;
+    if (seen.has(id)) return;
+    seen.add(id); edges.push([a, b]);
+  };
+
+  let useMode = mode;
+  if (useMode === 'all' && n * (n - 1) / 2 > 3000) useMode = 'nearest';
+
+  if (useMode === 'all') {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) add(i, j);
+  } else if (useMode === 'mst') {
+    const inTree = new Array(n).fill(false), best = new Array(n).fill(Infinity), from = new Array(n).fill(-1);
+    best[0] = 0;
+    for (let it = 0; it < n; it++) {
+      let u = -1;
+      for (let i = 0; i < n; i++) if (!inTree[i] && (u === -1 || best[i] < best[u])) u = i;
+      inTree[u] = true;
+      if (from[u] >= 0) add(from[u], u);
+      for (let v = 0; v < n; v++) if (!inTree[v]) { const d = dist(u, v); if (d < best[v]) { best[v] = d; from[v] = u; } }
+    }
+  } else {
+    const kk = Math.max(1, Math.round(Number(k) || 2));
+    for (let i = 0; i < n; i++) {
+      const order = [];
+      for (let j = 0; j < n; j++) if (j !== i) order.push([dist(i, j), j]);
+      order.sort((a, b) => a[0] - b[0]);
+      order.slice(0, kk).forEach(([, j]) => add(i, j));
+    }
+  }
+  netEdgeCache = { key, edges };
+  return edges;
+}
+
+function drawNetworkLinks(svg, pts, style, zScale) {
+  if (!style.netLinks || pts.length < 2) return;
+  const edges = buildNetworkEdges(pts, style.netMode || 'nearest', style.netK, style.netMaxKm);
+  if (!edges.length) return;
+  const proj = pts.map(c => map.project(c));
+  const d = edges.map(([a, b]) =>
+    `M${proj[a].x.toFixed(1)},${proj[a].y.toFixed(1)}L${proj[b].x.toFixed(1)},${proj[b].y.toFixed(1)}`).join('');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('class', 'lens-net-links');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', style.netColor || style.lineColor);
+  path.setAttribute('stroke-width', String(Math.max(0.4, Number(style.netWidth ?? 0.8) * zScale)));
+  path.setAttribute('stroke-opacity', String(style.netOpacity ?? 0.6));
+  path.setAttribute('stroke-linecap', 'round');
+  const dash = style.netDash === 'dashed' ? '6 4' : style.netDash === 'dotted' ? '1.5 4' : '';
+  if (dash) path.setAttribute('stroke-dasharray', dash);
+  path.style.pointerEvents = 'none';
+  svg.appendChild(path);
+}
+
 function renderLensFeatures() {
   lensSvg.innerHTML = '';
   lensPointsOverlay.innerHTML = '';
@@ -1165,6 +1243,7 @@ function renderLensFeatures() {
   const scaledLineW = Math.max(0.8, Number(style.lineWidth) * zScale);
   const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
   let idxCounter = 0;
+  const netPts = [];
 
   const processFeature = (feat) => {
     if (!feat) return;
@@ -1215,6 +1294,7 @@ function renderLensFeatures() {
 
     const drawPoint = (coord) => {
       const key = `${mode}-${idxCounter++}`;
+      if (mode === 'networks') netPts.push(coord);
       const el = document.createElement('div');
       el.className = 'place-node';
       el.style.setProperty('--p-color', props._color || style.pointColor);
@@ -1279,6 +1359,7 @@ function renderLensFeatures() {
   };
 
   collections.forEach(processFeature);
+  if (mode === 'networks') drawNetworkLinks(lensSvg, netPts, style, zScale);
   updateLens();
 }
 
@@ -1757,6 +1838,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
     }
 
     styleControlsEl.append(ptGrp);
+    if (key === 'networks') styleControlsEl.appendChild(buildNetworkLinkControls(s, update));
     if (['place', 'networks', 'studio'].includes(key)) {
       styleControlsEl.appendChild(buildClickZoomExtentControls(s, update));
     }
@@ -1804,6 +1886,29 @@ function openStyleEditor(kind, id, keepOpen = false) {
     }));
   }
   popStyle.classList.add('show');
+}
+
+function buildNetworkLinkControls(s, update) {
+  const grp = makeGroup('Network Links (inside lens)');
+  const chk = document.createElement('label');
+  chk.className = 'chk-row';
+  chk.innerHTML = `<input type="checkbox" ${s.netLinks !== false ? 'checked' : ''} /> <strong>Connect markers with lines</strong>`;
+  chk.querySelector('input').addEventListener('change', e => { s.netLinks = e.target.checked; update(); });
+  const modeLabels = { nearest: 'Nearest neighbours', mst: 'Minimum spanning tree', all: 'All pairs (small sets)' };
+  const modeSel = makeSelectField('Connection Pattern', modeLabels[s.netMode] || modeLabels.nearest, Object.values(modeLabels), v => {
+    s.netMode = Object.keys(modeLabels).find(k => modeLabels[k] === v) || 'nearest'; update();
+  });
+  grp.append(
+    chk,
+    modeSel,
+    makeRangeField('Links per Marker (nearest)', s.netK ?? 2, 1, 6, 1, v => { s.netK = v; update(); }),
+    makeRangeField('Max Link Length (km, 0 = none)', s.netMaxKm ?? 0, 0, 30, 0.1, v => { s.netMaxKm = v; update(); }),
+    makeColorField('Link Color', s.netColor || s.lineColor || '#6366f1', v => { s.netColor = v; update(); }),
+    makeRangeField('Link Thickness (px)', s.netWidth ?? 0.8, 0.2, 4, 0.1, v => { s.netWidth = v; update(); }),
+    makeRangeField('Link Opacity', s.netOpacity ?? 0.6, 0.05, 1, 0.05, v => { s.netOpacity = v; update(); }),
+    makeSelectField('Link Pattern', s.netDash || 'solid', ['solid', 'dashed', 'dotted'], v => { s.netDash = v; update(); })
+  );
+  return grp;
 }
 
 function makeGroup(t) { const d = document.createElement('div'); d.className = 'style-group'; d.innerHTML = `<div class="style-group-title">${t}</div>`; return d; }
