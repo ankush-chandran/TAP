@@ -1,5 +1,8 @@
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { MapboxOverlay } from '@deck.gl/mapbox';
+import { PointCloudLayer } from '@deck.gl/layers';
+import { COORDINATE_SYSTEM } from '@deck.gl/core';
 
 // ============================================================
 // EASY VISUAL & MAP TUNING VARIABLES (Edit these & run .\push)
@@ -18,7 +21,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v3';
+const STORAGE_KEY = 'atlas_site_config_v4';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -27,13 +30,19 @@ const FONT_STACKS = {
   serif: "Georgia, 'Times New Roman', serif"
 };
 
+const VIEW_PRESETS = {
+  ortho:       { pitch: 0, bearing: 0, zoom: 16.2 },
+  axo:         { pitch: 58, bearing: -35, zoom: 16.5 },
+  perspective: { pitch: 74, bearing: 18, zoom: 17.0 }
+};
+
 // =========================================================
 // 1. CONFIG & STATE
 // =========================================================
-let savedConfig = { extent: null, styles: {} };
+let savedConfig = { extent: null, styles: {}, dataOverrides: {} };
 try {
   const local = localStorage.getItem(STORAGE_KEY);
-  if (local) savedConfig = JSON.parse(local);
+  if (local) savedConfig = { extent: null, styles: {}, dataOverrides: {}, ...JSON.parse(local) };
 } catch { /* ignore */ }
 
 let workingConfig = structuredClone(savedConfig);
@@ -47,16 +56,18 @@ async function syncRepoConfig() {
     const repoCfg = await res.json();
     savedConfig = {
       extent: savedConfig.extent || repoCfg.extent || null,
-      styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) }
+      styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) },
+      dataOverrides: { ...(repoCfg.dataOverrides || {}), ...(savedConfig.dataOverrides || {}) }
     };
     workingConfig = structuredClone(savedConfig);
     if (workingConfig.extent) map.jumpTo(workingConfig.extent);
     applyAllSavedStyles();
+    rebuildDynamicCollections();
   } catch { /* no site-config.json yet */ }
 }
 
 // =========================================================
-// 2. MAP + ARCHITECTURAL SKETCH STYLE + ZOOM SCALING
+// 2. MAP + ARCHITECTURAL SKETCH STYLE + DECK.GL OVERLAY
 // =========================================================
 const startCam = workingConfig.extent || ATLAS_TUNING.defaultExtent;
 const map = new maplibregl.Map({
@@ -69,13 +80,15 @@ const map = new maplibregl.Map({
   antialias: true
 });
 
+const deckOverlay = new MapboxOverlay({ interleaved: true, layers: [] });
+map.addControl(deckOverlay);
+
 const northNeedle = document.getElementById('north-needle');
 const syncNorthNeedle = () => { northNeedle.style.transform = `rotate(${-map.getBearing()}deg)`; };
 map.on('rotate', syncNorthNeedle);
 map.on('load', syncNorthNeedle);
 document.getElementById('btn-north').addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
 
-// Markers scale strongly with zoom; tooltips scale gently (0.82x..1.18x) so text stays readable
 function getZoomScale() {
   const z = map.getZoom();
   return Math.max(0.22, Math.min(1.12, (z - 9.2) * 0.165));
@@ -92,7 +105,7 @@ map.on('zoom', syncZoomScale);
 map.on('load', syncZoomScale);
 
 // =========================================================
-// 3. DATA COLLECTIONS & DEFAULT STYLES
+// 3. DATA COLLECTIONS, POINT CLOUDS & DEFAULT STYLES
 // =========================================================
 function defaultLayerStyle(color = '#2563eb', extra = {}) {
   return {
@@ -139,7 +152,10 @@ const STUDIO_DUMMY_GEOJSON = {
   ]
 };
 
-// Networks has ZERO dummy markers — loads ONLY files from data/networks/
+let repoGeojsonItems = []; // { item, geojson }
+let repoPointCloudItems = []; // { item, parsedCloud }
+const pointCloudVisibility = new Map(); // id -> boolean
+
 const lensCollections = {
   place: [PLACE_DUMMY_GEOJSON],
   networks: [],
@@ -156,6 +172,158 @@ const lensLayerStyles = {
 
 const layerMetaMap = new Map();
 const baselineIds = [];
+
+// Parse ASCII or Binary little-endian .ply into { positions: Float32Array, colors: Uint8Array|null, count: number }
+function parsePlyBuffer(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const decoder = new TextDecoder();
+  let headerEnd = -1;
+  for (let i = 0; i < Math.min(bytes.length - 10, 8192); i++) {
+    if (
+      bytes[i] === 101 && bytes[i + 1] === 110 && bytes[i + 2] === 100 &&
+      bytes[i + 3] === 95 && bytes[i + 4] === 104 && bytes[i + 5] === 101 &&
+      bytes[i + 6] === 97 && bytes[i + 7] === 100 && bytes[i + 8] === 101 &&
+      bytes[i + 9] === 114
+    ) {
+      let nl = i + 10;
+      while (nl < bytes.length && bytes[nl] !== 10) nl++;
+      headerEnd = nl + 1;
+      break;
+    }
+  }
+  if (headerEnd === -1) return null;
+
+  const headerText = decoder.decode(bytes.slice(0, headerEnd));
+  const lines = headerText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const isAscii = lines.some(l => l.includes('format ascii'));
+
+  let vertexCount = 0;
+  let inVertexElement = false;
+  const props = [];
+
+  for (const line of lines) {
+    if (line.startsWith('element ')) {
+      const parts = line.split(/\s+/);
+      inVertexElement = parts[1] === 'vertex';
+      if (inVertexElement) vertexCount = Number(parts[2]) || 0;
+    } else if (inVertexElement && line.startsWith('property ')) {
+      const parts = line.split(/\s+/);
+      props.push({ type: parts[1], name: parts[parts.length - 1] });
+    }
+  }
+  if (!vertexCount) return null;
+
+  const xIdx = props.findIndex(p => p.name === 'x');
+  const yIdx = props.findIndex(p => p.name === 'y');
+  const zIdx = props.findIndex(p => p.name === 'z');
+  const rIdx = props.findIndex(p => p.name === 'red' || p.name === 'r');
+  const gIdx = props.findIndex(p => p.name === 'green' || p.name === 'g');
+  const bIdx = props.findIndex(p => p.name === 'blue' || p.name === 'b');
+
+  const positions = new Float32Array(vertexCount * 3);
+  const hasColor = rIdx !== -1 && gIdx !== -1 && bIdx !== -1;
+  const colors = hasColor ? new Uint8Array(vertexCount * 3) : null;
+
+  if (isAscii) {
+    const bodyLines = decoder.decode(bytes.slice(headerEnd)).split(/\r?\n/);
+    let pCount = 0;
+    for (const raw of bodyLines) {
+      if (pCount >= vertexCount) break;
+      const tok = raw.trim().split(/\s+/);
+      if (tok.length <= Math.max(xIdx, yIdx, zIdx)) continue;
+      positions[pCount * 3] = Number(tok[xIdx]) || 0;
+      positions[pCount * 3 + 1] = Number(tok[yIdx]) || 0;
+      positions[pCount * 3 + 2] = zIdx !== -1 ? (Number(tok[zIdx]) || 0) : 0;
+      if (hasColor) {
+        colors[pCount * 3] = Number(tok[rIdx]) || 120;
+        colors[pCount * 3 + 1] = Number(tok[gIdx]) || 120;
+        colors[pCount * 3 + 2] = Number(tok[bIdx]) || 120;
+      }
+      pCount++;
+    }
+    return { positions: positions.subarray(0, pCount * 3), colors: colors ? colors.subarray(0, pCount * 3) : null, count: pCount };
+  }
+
+  // Binary little-endian
+  const view = new DataView(bytes.buffer, bytes.byteOffset + headerEnd);
+  const typeSize = t => (t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8') ? 1 : (t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16') ? 2 : 4;
+  const offsets = [];
+  let stride = 0;
+  for (const p of props) {
+    offsets.push(stride);
+    stride += typeSize(p.type);
+  }
+  const readVal = (byteOff, type) => {
+    if (type === 'float' || type === 'float32') return view.getFloat32(byteOff, true);
+    if (type === 'double' || type === 'float64') return view.getFloat64(byteOff, true);
+    if (type === 'uchar' || type === 'uint8') return view.getUint8(byteOff);
+    if (type === 'char' || type === 'int8') return view.getInt8(byteOff);
+    if (type === 'short' || type === 'int16') return view.getInt16(byteOff, true);
+    if (type === 'ushort' || type === 'uint16') return view.getUint16(byteOff, true);
+    if (type === 'int' || type === 'int32') return view.getInt32(byteOff, true);
+    return view.getUint32(byteOff, true);
+  };
+
+  let validCount = 0;
+  for (let i = 0; i < vertexCount; i++) {
+    const base = i * stride;
+    if (base + stride > view.byteLength) break;
+    const vx = xIdx !== -1 ? readVal(base + offsets[xIdx], props[xIdx].type) : 0;
+    const vy = yIdx !== -1 ? readVal(base + offsets[yIdx], props[yIdx].type) : 0;
+    const vz = zIdx !== -1 ? readVal(base + offsets[zIdx], props[zIdx].type) : 0;
+    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
+    positions[validCount * 3] = vx;
+    positions[validCount * 3 + 1] = vy;
+    positions[validCount * 3 + 2] = vz;
+    if (hasColor) {
+      colors[validCount * 3] = readVal(base + offsets[rIdx], props[rIdx].type);
+      colors[validCount * 3 + 1] = readVal(base + offsets[gIdx], props[gIdx].type);
+      colors[validCount * 3 + 2] = readVal(base + offsets[bIdx], props[bIdx].type);
+    }
+    validCount++;
+  }
+
+  return { positions: positions.subarray(0, validCount * 3), colors: colors ? colors.subarray(0, validCount * 3) : null, count: validCount };
+}
+
+function syncDeckPointClouds() {
+  const deckLayers = [];
+  for (const entry of repoPointCloudItems) {
+    const { item, parsedCloud } = entry;
+    if (!parsedCloud || !parsedCloud.count || !item.anchor) continue;
+    const ov = workingConfig.dataOverrides?.[item.id] || {};
+    const isVisible = pointCloudVisibility.get(item.id) ?? false;
+    if (!isVisible) continue;
+
+    const hex = ov.color || item.color || '#7c3aed';
+    const r = parseInt(hex.slice(1, 3), 16) || 124;
+    const g = parseInt(hex.slice(3, 5), 16) || 58;
+    const b = parseInt(hex.slice(5, 7), 16) || 237;
+
+    deckLayers.push(new PointCloudLayer({
+      id: `pc-${item.id}`,
+      data: { length: parsedCloud.count },
+      coordinateSystem: COORDINATE_SYSTEM.METER_OFFSETS,
+      coordinateOrigin: [Number(item.anchor.longitude), Number(item.anchor.latitude), Number(item.anchor.altitude || 0)],
+      getPosition: (_, { index }) => [
+        parsedCloud.positions[index * 3],
+        parsedCloud.positions[index * 3 + 1],
+        parsedCloud.positions[index * 3 + 2]
+      ],
+      getColor: parsedCloud.colors
+        ? (_, { index }) => [
+            parsedCloud.colors[index * 3],
+            parsedCloud.colors[index * 3 + 1],
+            parsedCloud.colors[index * 3 + 2],
+            225
+          ]
+        : [r, g, b, 225],
+      pointSize: ov.pointSize || 2.5,
+      pickable: true
+    }));
+  }
+  deckOverlay.setProps({ layers: deckLayers });
+}
 
 function collectPropertyKeys(collections) {
   const keys = new Set(['name', 'description']);
@@ -422,7 +590,6 @@ function doesFeatureTouchLens(feat, radiusPx) {
       return true;
     }
   }
-
   return false;
 }
 
@@ -472,10 +639,7 @@ function syncBaselineLensVisibility() {
     const feats = raw?.type === 'FeatureCollection' ? raw.features || [] : raw ? [raw] : [];
     const visibleFeats = feats.filter(f => doesFeatureTouchLens(f, ATLAS_TUNING.lensRadiusPx));
 
-    src.setData({
-      type: 'FeatureCollection',
-      features: visibleFeats
-    });
+    src.setData({ type: 'FeatureCollection', features: visibleFeats });
 
     info.subLayerIds.forEach(lid => {
       if (!map.getLayer(lid)) return;
@@ -525,6 +689,7 @@ function applyAllSavedStyles() {
   renderLensFeatures();
   renderFnftpPoints();
   syncBaselineLensVisibility();
+  syncDeckPointClouds();
 }
 
 map.on('style.load', () => {
@@ -576,7 +741,7 @@ map.on('style.load', () => {
 });
 
 // =========================================================
-// 5. AUTO-LOAD REPO LAYERS
+// 5. AUTO-LOAD REPO LAYERS + AUTO PLACE MARKERS FOR POINT CLOUDS
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -585,82 +750,161 @@ function getFirstCoord(geojson) {
   return Array.isArray(c) && typeof c[0] === 'number' ? c : null;
 }
 
+function getEffectiveTarget(item) {
+  const ov = workingConfig.dataOverrides?.[item.id] || {};
+  if (ov.target) return ov.target;
+  if (item.format === 'pointcloud') return 'place';
+  if (item.namespace === 'places') return 'place';
+  if (item.namespace === 'networks') return 'networks';
+  if (item.namespace === 'scenarios') return 'studio';
+  if (item.namespace === 'fnftp') return 'fnftp';
+  return 'baseline';
+}
+
+function getEffectiveTitle(item) {
+  return workingConfig.dataOverrides?.[item.id]?.title || item.title;
+}
+
+function getEffectiveViewType(item) {
+  return workingConfig.dataOverrides?.[item.id]?.viewType || item.viewType || 'axo';
+}
+
+function rebuildDynamicCollections() {
+  lensCollections.place = [PLACE_DUMMY_GEOJSON];
+  lensCollections.networks = [];
+  lensCollections.studio = [STUDIO_DUMMY_GEOJSON];
+  fnftpCollections.length = 0;
+
+  for (const { item, geojson } of repoGeojsonItems) {
+    const target = getEffectiveTarget(item);
+    const title = getEffectiveTitle(item);
+    if (target === 'place') lensCollections.place.push(geojson);
+    else if (target === 'networks') lensCollections.networks.push(geojson);
+    else if (target === 'studio') lensCollections.studio.push(geojson);
+    else if (target === 'fnftp') fnftpCollections.push(geojson);
+    else {
+      addStyledGeoJson(item.id, title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
+      if (!baselineIds.includes(item.id)) baselineIds.push(item.id);
+    }
+  }
+
+  // Automatically create a Place marker for every georeferenced point cloud so clicking it shows the cloud
+  for (const { item } of repoPointCloudItems) {
+    const target = getEffectiveTarget(item);
+    if (target !== 'place' || !item.anchor) continue;
+    const title = getEffectiveTitle(item);
+    const viewType = getEffectiveViewType(item);
+    const preset = VIEW_PRESETS[viewType] || VIEW_PRESETS.axo;
+
+    lensCollections.place.push({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: {
+          name: title,
+          description: `Point Cloud (${viewType.toUpperCase()})`,
+          _color: workingConfig.dataOverrides?.[item.id]?.color || item.color || '#7c3aed',
+          _viewType: viewType,
+          _pointCloudId: item.id,
+          _cam: {
+            center: [Number(item.anchor.longitude), Number(item.anchor.latitude)],
+            zoom: preset.zoom,
+            pitch: preset.pitch,
+            bearing: preset.bearing
+          }
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [Number(item.anchor.longitude), Number(item.anchor.latitude)]
+        }
+      }]
+    });
+  }
+
+  renderBaselineOrbit();
+  renderLensFeatures();
+  renderFnftpPoints();
+  syncBaselineLensVisibility();
+  syncDeckPointClouds();
+  renderDataCentreList();
+}
+
+function renderBaselineOrbit() {
+  const baseOrbit = document.getElementById('baseline-orbit');
+  baseOrbit.innerHTML = '';
+  if (!baselineIds.length) {
+    baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">No baseline layers</span>';
+    return;
+  }
+  for (const id of baselineIds) {
+    const info = layerMetaMap.get(id);
+    if (!info) continue;
+    const subBtn = document.createElement('button');
+    subBtn.className = `sub-orb ${info.visible ? 'on' : ''}`;
+    subBtn.textContent = info.title;
+    subBtn.addEventListener('click', () => {
+      const nextVis = !info.visible;
+      setGeoLayerVisibility(id, nextVis);
+      subBtn.classList.toggle('on', nextVis);
+    });
+    const badge = document.createElement('span');
+    badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${info.title}`;
+    badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', id); });
+    subBtn.appendChild(badge);
+    baseOrbit.appendChild(subBtn);
+  }
+}
+
 async function loadRepoLayers() {
   const listEl = document.getElementById('repo-layer-list');
-  const baseOrbit = document.getElementById('baseline-orbit');
+  repoGeojsonItems = [];
+  repoPointCloudItems = [];
 
   try {
     const res = await fetch(`./data/layers.json?v=${Date.now()}`);
     if (!res.ok) {
-      listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">No layers indexed yet.</span>';
-      baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">No baseline files</span>';
+      listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">No layers indexed yet. Run .\\push.</span>';
+      rebuildDynamicCollections();
       return;
     }
     const registry = await res.json();
-    listEl.innerHTML = '';
-    baseOrbit.innerHTML = '';
 
     for (const item of registry) {
-      if (item.format !== 'geojson' || !item.url) continue;
-      const row = document.createElement('div');
-      row.className = 'anno-row';
-
-      try {
-        const gRes = await fetch(`${item.url}?v=${Date.now()}`);
-        if (!gRes.ok) throw new Error('File not found');
-        const geojson = await gRes.json();
-        const coord = getFirstCoord(geojson);
-        if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) {
-          row.innerHTML = `<span><strong>${item.title}</strong><br/><span style="color:#dc2626;">Wrong CRS (export as EPSG:4326)</span></span>`;
-          listEl.appendChild(row);
-          continue;
+      if (!item.url) continue;
+      if (item.format === 'pointcloud') {
+        try {
+          const pRes = await fetch(`${item.url}?v=${Date.now()}`);
+          if (!pRes.ok) throw new Error('Point cloud file missing');
+          const buf = await pRes.arrayBuffer();
+          const parsedCloud = parsePlyBuffer(buf);
+          if (!parsedCloud || !parsedCloud.count) throw new Error('Could not parse PLY vertices');
+          if (!item.anchor) throw new Error('Missing georeference anchor (.rsinfo / shift)');
+          if (pointCloudVisibility.get(item.id) == null) pointCloudVisibility.set(item.id, false);
+          repoPointCloudItems.push({ item, parsedCloud });
+        } catch (err) {
+          repoPointCloudItems.push({ item, parsedCloud: null, error: err.message });
         }
+        continue;
+      }
 
-        if (item.namespace === 'places') lensCollections.place.push(geojson);
-        else if (item.namespace === 'networks') lensCollections.networks.push(geojson);
-        else if (item.namespace === 'scenarios') lensCollections.studio.push(geojson);
-        else if (item.namespace === 'fnftp') fnftpCollections.push(geojson);
-        else {
-          addStyledGeoJson(item.id, item.title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
-          baselineIds.push(item.id);
-
-          const subBtn = document.createElement('button');
-          subBtn.className = 'sub-orb on';
-          subBtn.textContent = item.title;
-          subBtn.addEventListener('click', () => {
-            const info = layerMetaMap.get(item.id);
-            const nextVis = !info.visible;
-            setGeoLayerVisibility(item.id, nextVis);
-            subBtn.classList.toggle('on', nextVis);
-          });
-
-          const badge = document.createElement('span');
-          badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${item.title}`;
-          badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', item.id); });
-          subBtn.appendChild(badge);
-          baseOrbit.appendChild(subBtn);
+      if (item.format === 'geojson') {
+        try {
+          const gRes = await fetch(`${item.url}?v=${Date.now()}`);
+          if (!gRes.ok) throw new Error('GeoJSON file missing');
+          const geojson = await gRes.json();
+          const coord = getFirstCoord(geojson);
+          if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) {
+            repoGeojsonItems.push({ item, geojson: null, error: 'Wrong CRS (export as EPSG:4326)' });
+            continue;
+          }
+          repoGeojsonItems.push({ item, geojson, coord });
+        } catch {
+          repoGeojsonItems.push({ item, geojson: null, error: 'Could not load GeoJSON' });
         }
-
-        row.innerHTML = `<span><strong>${item.title}</strong><br/><small style="color:#64748b;">${item.namespace}</small></span>`;
-        if (coord) {
-          const zBtn = document.createElement('button');
-          zBtn.className = 'del-btn'; zBtn.style.background = '#e2e8f0'; zBtn.style.color = '#0f172a'; zBtn.textContent = 'Zoom';
-          zBtn.addEventListener('click', () => map.flyTo({ center: [coord[0], coord[1]], zoom: 16 }));
-          row.appendChild(zBtn);
-        }
-        listEl.appendChild(row);
-      } catch {
-        row.innerHTML = `<span><strong>${item.title}</strong><br/><span style="color:#dc2626;">Could not load file</span></span>`;
-        listEl.appendChild(row);
       }
     }
 
-    if (!baselineIds.length) {
-      baseOrbit.innerHTML = '<span style="font-size:10px;color:#64748b;background:#fff;padding:4px 9px;border-radius:999px;">Drop files in data/baseline/</span>';
-    }
-    renderLensFeatures();
-    renderFnftpPoints();
-    syncBaselineLensVisibility();
+    rebuildDynamicCollections();
   } catch {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
   }
@@ -674,7 +918,7 @@ const formatHour = h => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String
 
 const state = {
   hour: 9.0, playing: false, viewMode: 'axo', showBaseline: true,
-  lensMode: null, // null | 'place' | 'networks' | 'studio' | 'fnftp'
+  lensMode: null,
   activePointKey: null,
   mouseX: -999, mouseY: -999
 };
@@ -803,6 +1047,14 @@ function renderLensFeatures() {
       el.addEventListener('click', ev => {
         ev.stopPropagation();
         state.activePointKey = key;
+
+        // If this Place marker represents a point cloud, show it on the map
+        if (props._pointCloudId) {
+          pointCloudVisibility.set(props._pointCloudId, true);
+          syncDeckPointClouds();
+          renderDataCentreList();
+        }
+
         if (props._cam) setViewMode(props._viewType || 'axo', props._cam);
         else map.flyTo({ center: [coord[0], coord[1]], zoom: Math.max(16, map.getZoom()), duration: 900 });
         updateLens();
@@ -830,7 +1082,6 @@ function renderLensFeatures() {
   updateLens();
 }
 
-// FNFTP Gently Pulsating Points (random staggered pulses + custom dot & tooltip size/style)
 function renderFnftpPoints() {
   fnftpOverlay.innerHTML = '';
   fnftpEntries = [];
@@ -949,7 +1200,128 @@ map.on('move', () => {
 });
 
 // =========================================================
-// 7. EDIT MODE, STYLE + SIZE + CLIP + TOOLTIP EDITOR & SAVE MODAL
+// 7. DATA CENTRE LIST RENDERER
+// =========================================================
+function renderDataCentreList() {
+  const listEl = document.getElementById('repo-layer-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const allEntries = [
+    ...repoPointCloudItems.map(e => ({ ...e, kind: 'pointcloud' })),
+    ...repoGeojsonItems.map(e => ({ ...e, kind: 'geojson' }))
+  ];
+
+  if (!allEntries.length) {
+    listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">No files indexed yet. Drop files into data/ folders and run .\\push.</span>';
+    return;
+  }
+
+  for (const entry of allEntries) {
+    const { item, kind, error } = entry;
+    const ov = workingConfig.dataOverrides[item.id] || {};
+    const title = ov.title ?? item.title;
+    const target = getEffectiveTarget(item);
+    const viewType = getEffectiveViewType(item);
+
+    const card = document.createElement('div');
+    card.className = 'dc-card';
+
+    const top = document.createElement('div');
+    top.className = 'dc-top';
+    top.innerHTML = `
+      <div>
+        <strong>${title}</strong>
+        <div class="dc-meta">Folder: <code>${item.namespace}</code> · Type: <code>${kind}</code>${item.anchor ? ` · [${item.anchor.longitude}, ${item.anchor.latitude}]` : ''}</div>
+        ${error ? `<div style="color:#dc2626;font-size:10px;">${error}</div>` : ''}
+      </div>
+    `;
+    card.appendChild(top);
+
+    const titleInput = document.createElement('input');
+    titleInput.value = title;
+    titleInput.placeholder = 'Layer / Marker Title';
+    titleInput.addEventListener('change', e => {
+      workingConfig.dataOverrides[item.id] = { ...ov, title: e.target.value.trim() || item.title };
+      hasUnsavedChanges = true;
+      rebuildDynamicCollections();
+    });
+
+    const controls = document.createElement('div');
+    controls.className = 'dc-controls';
+
+    const targetSel = document.createElement('select');
+    targetSel.innerHTML = ['baseline', 'place', 'networks', 'studio', 'fnftp']
+      .map(t => `<option value="${t}" ${target === t ? 'selected' : ''}>Button: ${t}</option>`)
+      .join('');
+    targetSel.addEventListener('change', e => {
+      workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], target: e.target.value };
+      hasUnsavedChanges = true;
+      rebuildDynamicCollections();
+    });
+
+    const viewSel = document.createElement('select');
+    viewSel.innerHTML = ['axo', 'ortho', 'perspective']
+      .map(v => `<option value="${v}" ${viewType === v ? 'selected' : ''}>View: ${v}</option>`)
+      .join('');
+    viewSel.addEventListener('change', e => {
+      workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], viewType: e.target.value };
+      hasUnsavedChanges = true;
+      rebuildDynamicCollections();
+    });
+
+    controls.append(targetSel, viewSel);
+
+    const actions = document.createElement('div');
+    actions.className = 'dc-actions';
+
+    if (kind === 'pointcloud' && item.anchor) {
+      const isOn = Boolean(pointCloudVisibility.get(item.id));
+      const visBtn = document.createElement('button');
+      visBtn.className = `mini-btn ${isOn ? 'on' : ''}`;
+      visBtn.textContent = isOn ? 'Cloud: ON' : 'Cloud: OFF';
+      visBtn.addEventListener('click', () => {
+        pointCloudVisibility.set(item.id, !isOn);
+        syncDeckPointClouds();
+        renderDataCentreList();
+      });
+      actions.appendChild(visBtn);
+
+      const flyBtn = document.createElement('button');
+      flyBtn.className = 'mini-btn';
+      flyBtn.textContent = 'Show & Fly';
+      flyBtn.addEventListener('click', () => {
+        pointCloudVisibility.set(item.id, true);
+        syncDeckPointClouds();
+        renderDataCentreList();
+        const preset = VIEW_PRESETS[viewType] || VIEW_PRESETS.axo;
+        map.flyTo({ center: [Number(item.anchor.longitude), Number(item.anchor.latitude)], ...preset, duration: 1000 });
+      });
+      actions.appendChild(flyBtn);
+    } else if (kind === 'geojson') {
+      if (entry.coord) {
+        const zBtn = document.createElement('button');
+        zBtn.className = 'mini-btn';
+        zBtn.textContent = 'Zoom';
+        zBtn.addEventListener('click', () => map.flyTo({ center: [entry.coord[0], entry.coord[1]], zoom: 16 }));
+        actions.appendChild(zBtn);
+      }
+      if (layerMetaMap.has(item.id)) {
+        const stBtn = document.createElement('button');
+        stBtn.className = 'mini-btn';
+        stBtn.textContent = 'Style';
+        stBtn.addEventListener('click', () => openStyleEditor('geo', item.id));
+        actions.appendChild(stBtn);
+      }
+    }
+
+    card.append(titleInput, controls, actions);
+    listEl.appendChild(card);
+  }
+}
+
+// =========================================================
+// 8. EDIT MODE, STYLE + SIZE + CLIP + TOOLTIP EDITOR & SAVE MODAL
 // =========================================================
 const popStyle = document.getElementById('pop-style');
 const styleControlsEl = document.getElementById('style-controls');
@@ -1185,7 +1557,7 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        message: 'Update Atlas styles and starting extent from web editor',
+        message: 'Update Atlas styles, data overrides and extent from Data Centre',
         content: btoa(unescape(encodeURIComponent(JSON.stringify(savedConfig, null, 2) + '\n'))),
         ...(sha ? { sha } : {})
       })
@@ -1197,11 +1569,14 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
 });
 
 document.getElementById('btn-discard-edits').addEventListener('click', () => {
-  workingConfig = structuredClone(savedConfig); applyAllSavedStyles(); finishEditSession();
+  workingConfig = structuredClone(savedConfig);
+  applyAllSavedStyles();
+  rebuildDynamicCollections();
+  finishEditSession();
 });
 
 // =========================================================
-// 8. TIME SLIDER, BOTTOM DOCK, "COMING SOON" & ANNOTATIONS
+// 9. TIME SLIDER, BOTTOM DOCK, "COMING SOON" & ANNOTATIONS
 // =========================================================
 let toastTimer;
 function showToast(msg) {
@@ -1290,7 +1665,11 @@ function closeAllPopovers() {
 function togglePopover(id, orbId) {
   const el = document.getElementById(id), wasOpen = el.classList.contains('show');
   closeAllPopovers();
-  if (!wasOpen) { el.classList.add('show'); document.getElementById(orbId).classList.add('active'); }
+  if (!wasOpen) {
+    el.classList.add('show');
+    document.getElementById(orbId).classList.add('active');
+    if (id === 'pop-data') renderDataCentreList();
+  }
 }
 document.getElementById('orb-data').addEventListener('click', () => togglePopover('pop-data', 'orb-data'));
 document.getElementById('orb-anno').addEventListener('click', () => togglePopover('pop-anno', 'orb-anno'));
@@ -1298,7 +1677,25 @@ document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('c
 
 document.getElementById('file-geojson').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
-  addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), document.getElementById('d-color').value || '#2563eb');
+  const color = document.getElementById('d-color').value || '#2563eb';
+  if (file.name.toLowerCase().endsWith('.ply')) {
+    const parsedCloud = parsePlyBuffer(await file.arrayBuffer());
+    const id = `local-pc-${Date.now()}`;
+    const c = map.getCenter();
+    const item = {
+      id,
+      title: document.getElementById('d-title').value || file.name,
+      namespace: 'pointclouds',
+      format: 'pointcloud',
+      color,
+      anchor: { longitude: c.lng, latitude: c.lat, altitude: 0 }
+    };
+    pointCloudVisibility.set(id, true);
+    repoPointCloudItems.push({ item, parsedCloud });
+    rebuildDynamicCollections();
+  } else {
+    addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), color);
+  }
 });
 
 document.getElementById('btn-gen-meta').addEventListener('click', () => {

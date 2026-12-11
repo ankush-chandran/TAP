@@ -198,12 +198,10 @@
     .place-node.is-active .place-ring { background: var(--p-color); }
     .place-core { width: 13px; height: 13px; border-radius: 50%; background: var(--p-color, #0f172a); }
     .place-node:hover .place-core, .place-node.is-active .place-core { background: #fff; }
-    .place-card {
-      margin-top: 5px; font-weight: 600; white-space: nowrap; text-align: center;
-    }
+    .place-card { margin-top: 5px; font-weight: 600; white-space: nowrap; text-align: center; }
     .place-card small { display: block; font-size: 0.85em; font-weight: 400; opacity: 0.78; margin-top: 1px; }
 
-    /* FNFTP Gently Pulsating Points (Staggered Random Pulses + Custom Dot Size) */
+    /* FNFTP Gently Pulsating Points */
     @keyframes fnftpPulse {
       0%   { transform: scale(1); opacity: 0.72; }
       70%  { transform: scale(2.4); opacity: 0; }
@@ -294,7 +292,7 @@
     /* Popover Panels */
     .popover {
       display: none; position: absolute; bottom: 102px; left: 50%; transform: translateX(-50%);
-      z-index: 32; width: 345px; max-height: 70vh; overflow-y: auto;
+      z-index: 32; width: 390px; max-height: 74vh; overflow-y: auto;
       background: rgba(255,255,255,0.97); backdrop-filter: blur(12px);
       border: 1px solid rgba(15,23,42,0.12); border-radius: 14px; padding: 16px;
       box-shadow: 0 14px 36px rgba(15,23,42,0.18); font-size: 12px;
@@ -302,10 +300,10 @@
     .popover.show { display: block; }
     .popover h3 { font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .close-x { background: none; border: none; font-size: 16px; cursor: pointer; color: #64748b; }
-    .field { margin-bottom: 9px; }
+    .field { margin-bottom: 8px; }
     .field label { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 3px; }
-    .field input, .field select, .field textarea { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-    .field input[type="color"] { padding: 2px; height: 32px; cursor: pointer; }
+    .field input, .field select, .field textarea { width: 100%; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; }
+    .field input[type="color"] { padding: 2px; height: 30px; cursor: pointer; }
     .field input[type="range"] { padding: 0; }
     .field input[type="checkbox"] { width: auto; }
     .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 6px 0; cursor: pointer; }
@@ -325,7 +323,22 @@
     .action-btn.danger { background: #dc2626; color: #fff; }
     pre.code-out { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px; font-size: 10px; overflow-x: auto; margin-top: 8px; display: none; }
 
-    #repo-layer-list, #anno-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+    /* Data Centre Cards */
+    #repo-layer-list, #anno-list { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .dc-card {
+      padding: 9px 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+      border-radius: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 11px;
+    }
+    .dc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .dc-meta { color: #64748b; font-size: 10px; }
+    .dc-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .dc-actions { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .mini-btn {
+      background: #e2e8f0; color: #0f172a; border: none; border-radius: 6px;
+      padding: 4px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mini-btn:hover { background: #cbd5e1; }
+    .mini-btn.on { background: #0f172a; color: #fff; }
     .anno-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 6px 8px; background: #f1f5f9; border-radius: 8px; font-size: 11px;
@@ -403,14 +416,14 @@
     <div id="style-controls"></div>
   </div>
 
-  <!-- Popover: Repo Layers & Add Data (Edit Mode only) -->
+  <!-- Popover: Data Centre Tool (Edit Mode only) -->
   <div id="pop-data" class="popover">
-    <h3>Repo Layers &amp; Add Data <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:6px;">Drop <code>.geojson</code> (in <strong>EPSG:4326</strong>) into <code>data/baseline/</code>, <code>data/places/</code>, <code>data/networks/</code>, <code>data/scenarios/</code>, or <code>data/fnftp/</code> and run <code>.\push</code>.</p>
-    <div id="repo-layer-list"><span style="color:#64748b;font-size:11px;">Checking repo layers...</span></div>
+    <h3>Data Centre <button class="close-x" data-close>✕</button></h3>
+    <p style="color:#475569; margin-bottom:6px;">Manage all uploaded files, button assignments, view types, visibility &amp; styles. Drop files into <code>data/&lt;folder&gt;/</code> and run <code>.\push</code>.</p>
+    <div id="repo-layer-list"><span style="color:#64748b;font-size:11px;">Checking uploaded data...</span></div>
     <hr style="margin:10px 0; border:none; border-top:1px solid #e2e8f0;" />
-    <div class="field"><label>Preview Local GeoJSON Instantly</label><input id="file-geojson" type="file" accept=".geojson,.json" /></div>
-    <div class="field"><label>Optional Sidecar Title</label><input id="d-title" placeholder="e.g. Station Footpath Survey" /></div>
+    <div class="field"><label>Preview Local GeoJSON or PLY Instantly</label><input id="file-geojson" type="file" accept=".geojson,.json,.ply" /></div>
+    <div class="field"><label>Optional Sidecar Title</label><input id="d-title" placeholder="e.g. Tiwari Campus Scan" /></div>
     <div class="field"><label>Source / Author</label><input id="d-source" placeholder="e.g. Student Cohort 2026-A" /></div>
     <div class="field">
       <label>Liveness Tier</label>
@@ -440,8 +453,8 @@
   <!-- Save Confirmation Modal -->
   <div id="save-modal-bg">
     <div id="save-modal">
-      <h3>Save Your Style &amp; Extent Changes?</h3>
-      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, sizes, tooltips, and starting extent in this browser. Optionally publish straight to GitHub for everyone.</p>
+      <h3>Save Your Changes?</h3>
+      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, button assignments, view types, tooltips, and starting extent in this browser. Optionally publish straight to GitHub.</p>
       <div class="field"><label>Optional GitHub Token (stored only in your browser)</label><input id="gh-token" type="password" placeholder="github_pat_... (optional)" /></div>
       <button id="btn-save-browser" class="action-btn">Save Changes Now</button>
       <button id="btn-save-github" class="action-btn" style="background:#16a34a;">Save &amp; Publish to GitHub Repo</button>
@@ -523,8 +536,8 @@
     </div>
 
     <div class="orb-wrap edit-only-orb">
-      <button id="orb-data" class="orb" title="Repo Layers & Add Data">＋</button>
-      <span class="orb-label">Add Data</span>
+      <button id="orb-data" class="orb" title="Open Data Centre">⊞</button>
+      <span class="orb-label">Data Centre</span>
     </div>
   </div>
 
