@@ -152,9 +152,9 @@ const STUDIO_DUMMY_GEOJSON = {
   ]
 };
 
-let repoGeojsonItems = []; // { item, geojson }
-let repoPointCloudItems = []; // { item, parsedCloud }
-const pointCloudVisibility = new Map(); // id -> boolean
+let repoGeojsonItems = [];
+let repoPointCloudItems = [];
+const pointCloudVisibility = new Map();
 
 const lensCollections = {
   place: [PLACE_DUMMY_GEOJSON],
@@ -173,7 +173,7 @@ const lensLayerStyles = {
 const layerMetaMap = new Map();
 const baselineIds = [];
 
-// Parse ASCII or Binary little-endian .ply into { positions: Float32Array, colors: Uint8Array|null, count: number }
+// Parse ASCII or Binary little-endian .ply with outlier rejection
 function parsePlyBuffer(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const decoder = new TextDecoder();
@@ -220,9 +220,9 @@ function parsePlyBuffer(arrayBuffer) {
   const gIdx = props.findIndex(p => p.name === 'green' || p.name === 'g');
   const bIdx = props.findIndex(p => p.name === 'blue' || p.name === 'b');
 
-  const positions = new Float32Array(vertexCount * 3);
+  const rawPositions = [];
+  const rawColors = [];
   const hasColor = rIdx !== -1 && gIdx !== -1 && bIdx !== -1;
-  const colors = hasColor ? new Uint8Array(vertexCount * 3) : null;
 
   if (isAscii) {
     const bodyLines = decoder.decode(bytes.slice(headerEnd)).split(/\r?\n/);
@@ -231,59 +231,92 @@ function parsePlyBuffer(arrayBuffer) {
       if (pCount >= vertexCount) break;
       const tok = raw.trim().split(/\s+/);
       if (tok.length <= Math.max(xIdx, yIdx, zIdx)) continue;
-      positions[pCount * 3] = Number(tok[xIdx]) || 0;
-      positions[pCount * 3 + 1] = Number(tok[yIdx]) || 0;
-      positions[pCount * 3 + 2] = zIdx !== -1 ? (Number(tok[zIdx]) || 0) : 0;
+      const vx = Number(tok[xIdx]);
+      const vy = Number(tok[yIdx]);
+      const vz = zIdx !== -1 ? Number(tok[zIdx]) : 0;
+      if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
+      rawPositions.push(vx, vy, vz);
       if (hasColor) {
-        colors[pCount * 3] = Number(tok[rIdx]) || 120;
-        colors[pCount * 3 + 1] = Number(tok[gIdx]) || 120;
-        colors[pCount * 3 + 2] = Number(tok[bIdx]) || 120;
+        rawColors.push(Number(tok[rIdx]) || 120, Number(tok[gIdx]) || 120, Number(tok[bIdx]) || 120);
       }
       pCount++;
     }
-    return { positions: positions.subarray(0, pCount * 3), colors: colors ? colors.subarray(0, pCount * 3) : null, count: pCount };
-  }
-
-  // Binary little-endian
-  const view = new DataView(bytes.buffer, bytes.byteOffset + headerEnd);
-  const typeSize = t => (t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8') ? 1 : (t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16') ? 2 : 4;
-  const offsets = [];
-  let stride = 0;
-  for (const p of props) {
-    offsets.push(stride);
-    stride += typeSize(p.type);
-  }
-  const readVal = (byteOff, type) => {
-    if (type === 'float' || type === 'float32') return view.getFloat32(byteOff, true);
-    if (type === 'double' || type === 'float64') return view.getFloat64(byteOff, true);
-    if (type === 'uchar' || type === 'uint8') return view.getUint8(byteOff);
-    if (type === 'char' || type === 'int8') return view.getInt8(byteOff);
-    if (type === 'short' || type === 'int16') return view.getInt16(byteOff, true);
-    if (type === 'ushort' || type === 'uint16') return view.getUint16(byteOff, true);
-    if (type === 'int' || type === 'int32') return view.getInt32(byteOff, true);
-    return view.getUint32(byteOff, true);
-  };
-
-  let validCount = 0;
-  for (let i = 0; i < vertexCount; i++) {
-    const base = i * stride;
-    if (base + stride > view.byteLength) break;
-    const vx = xIdx !== -1 ? readVal(base + offsets[xIdx], props[xIdx].type) : 0;
-    const vy = yIdx !== -1 ? readVal(base + offsets[yIdx], props[yIdx].type) : 0;
-    const vz = zIdx !== -1 ? readVal(base + offsets[zIdx], props[zIdx].type) : 0;
-    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
-    positions[validCount * 3] = vx;
-    positions[validCount * 3 + 1] = vy;
-    positions[validCount * 3 + 2] = vz;
-    if (hasColor) {
-      colors[validCount * 3] = readVal(base + offsets[rIdx], props[rIdx].type);
-      colors[validCount * 3 + 1] = readVal(base + offsets[gIdx], props[gIdx].type);
-      colors[validCount * 3 + 2] = readVal(base + offsets[bIdx], props[bIdx].type);
+  } else {
+    const view = new DataView(bytes.buffer, bytes.byteOffset + headerEnd);
+    const typeSize = t =>
+      t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8' ? 1 :
+      t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16' ? 2 : 4;
+    const offsets = [];
+    let stride = 0;
+    for (const p of props) {
+      offsets.push(stride);
+      stride += typeSize(p.type);
     }
-    validCount++;
+    const readVal = (byteOff, type) => {
+      if (type === 'float' || type === 'float32') return view.getFloat32(byteOff, true);
+      if (type === 'double' || type === 'float64') return view.getFloat64(byteOff, true);
+      if (type === 'uchar' || type === 'uint8') return view.getUint8(byteOff);
+      if (type === 'char' || type === 'int8') return view.getInt8(byteOff);
+      if (type === 'short' || type === 'int16') return view.getInt16(byteOff, true);
+      if (type === 'ushort' || type === 'uint16') return view.getUint16(byteOff, true);
+      if (type === 'int' || type === 'int32') return view.getInt32(byteOff, true);
+      return view.getUint32(byteOff, true);
+    };
+
+    for (let i = 0; i < vertexCount; i++) {
+      const base = i * stride;
+      if (base + stride > view.byteLength) break;
+      const vx = xIdx !== -1 ? readVal(base + offsets[xIdx], props[xIdx].type) : 0;
+      const vy = yIdx !== -1 ? readVal(base + offsets[yIdx], props[yIdx].type) : 0;
+      const vz = zIdx !== -1 ? readVal(base + offsets[zIdx], props[zIdx].type) : 0;
+      if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
+      rawPositions.push(vx, vy, vz);
+      if (hasColor) {
+        rawColors.push(
+          readVal(base + offsets[rIdx], props[rIdx].type),
+          readVal(base + offsets[gIdx], props[gIdx].type),
+          readVal(base + offsets[bIdx], props[bIdx].type)
+        );
+      }
+    }
   }
 
-  return { positions: positions.subarray(0, validCount * 3), colors: colors ? colors.subarray(0, validCount * 3) : null, count: validCount };
+  const total = Math.floor(rawPositions.length / 3);
+  if (!total) return null;
+
+  const step = Math.max(1, Math.floor(total / 5000));
+  const xs = [], ys = [], zs = [];
+  for (let i = 0; i < total; i += step) {
+    xs.push(rawPositions[i * 3]);
+    ys.push(rawPositions[i * 3 + 1]);
+    zs.push(rawPositions[i * 3 + 2]);
+  }
+  xs.sort((a, b) => a - b);
+  ys.sort((a, b) => a - b);
+  zs.sort((a, b) => a - b);
+  const mid = Math.floor(xs.length / 2);
+  const cx = xs[mid], cy = ys[mid], cz = zs[mid];
+  const maxOffsetMeters = 2000;
+
+  const filteredPos = [];
+  const filteredCol = [];
+  for (let i = 0; i < total; i++) {
+    const px = rawPositions[i * 3];
+    const py = rawPositions[i * 3 + 1];
+    const pz = rawPositions[i * 3 + 2];
+    if (Math.hypot(px - cx, py - cy) > maxOffsetMeters || Math.abs(pz - cz) > maxOffsetMeters) continue;
+    filteredPos.push(px, py, pz);
+    if (hasColor) filteredCol.push(rawColors[i * 3], rawColors[i * 3 + 1], rawColors[i * 3 + 2]);
+  }
+
+  const count = Math.floor(filteredPos.length / 3);
+  if (!count) return null;
+
+  return {
+    positions: new Float32Array(filteredPos),
+    colors: hasColor ? new Uint8Array(filteredCol) : null,
+    count
+  };
 }
 
 function syncDeckPointClouds() {
@@ -788,7 +821,6 @@ function rebuildDynamicCollections() {
     }
   }
 
-  // Automatically create a Place marker for every georeferenced point cloud so clicking it shows the cloud
   for (const { item } of repoPointCloudItems) {
     const target = getEffectiveTarget(item);
     if (target !== 'place' || !item.anchor) continue;
@@ -1048,7 +1080,6 @@ function renderLensFeatures() {
         ev.stopPropagation();
         state.activePointKey = key;
 
-        // If this Place marker represents a point cloud, show it on the map
         if (props._pointCloudId) {
           pointCloudVisibility.set(props._pointCloudId, true);
           syncDeckPointClouds();
@@ -1145,13 +1176,30 @@ function updateLens() {
   if (state.lensMode === 'fnftp') {
     lensSvg.style.display = 'none';
     let found = false;
+    const delayMs = Math.max(0, Number(lensLayerStyles.fnftp.ttDelay ?? 1.0) * 1000);
+
     fnftpEntries.forEach(({ coords, el }) => {
       const pt = map.project(coords);
       el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
       const inside = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) < ATLAS_TUNING.lensRadiusPx;
-      el.classList.toggle('lensed', inside);
       if (inside) found = true;
+
+      if (!inside) {
+        clearTimeout(el._fnftpTimer);
+        el._fnftpTimer = null;
+        el.classList.remove('lensed');
+      } else if (!el.classList.contains('lensed') && !el._fnftpTimer) {
+        if (delayMs === 0) {
+          el.classList.add('lensed');
+        } else {
+          el._fnftpTimer = setTimeout(() => {
+            el._fnftpTimer = null;
+            el.classList.add('lensed');
+          }, delayMs);
+        }
+      }
     });
+
     lensEl.classList.toggle('locked', found);
     lensEl.classList.remove('warm');
     lensHint.textContent = fnftpEntries.length ? 'Hover FNFTP points with lens' : 'Drop GeoJSONs in data/fnftp/';
