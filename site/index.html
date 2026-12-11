@@ -174,7 +174,7 @@
     .tt-theme-glass   { background: rgba(255,255,255,0.74); color: #0f172a; backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 8px 24px rgba(15,23,42,0.1); }
     .tt-theme-minimal { background: #ffffff; color: #0f172a; border: 1.2px solid #0f172a; box-shadow: none; }
 
-    /* Zoom-Scaled Point Markers (Ring scales with zoom * custom size; card respects gentle zoom scale) */
+    /* Zoom-Scaled Point Markers */
     #lens-points-overlay, #fnftp-overlay { position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden; }
     .place-node {
       position: absolute; transform: translate(-50%, -50%);
@@ -308,7 +308,7 @@
     .field input[type="color"] { padding: 2px; height: 32px; cursor: pointer; }
     .field input[type="range"] { padding: 0; }
     .field input[type="checkbox"] { width: auto; }
-    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 4px 0; cursor: pointer; }
+    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 6px 0; cursor: pointer; }
     .attr-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; margin-bottom: 8px; }
     .attr-pill {
       display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
@@ -459,7 +459,7 @@
       </div>
       <button id="orb-baseline" class="orb active" title="Toggle Baseline Layers">
         ▤
-        <span class="edit-badge" data-edit-kind="basemap" data-edit-id="basemap" title="Edit Base Map & Lens Size">✎</span>
+        <span class="edit-badge" data-edit-kind="basemap" data-edit-id="basemap" title="Edit Base Map, Lens & Clipping">✎</span>
       </button>
       <span class="orb-label">Baseline</span>
     </div>
