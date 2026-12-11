@@ -52,9 +52,10 @@
       "pointStrokeWidth": 0.5
     },
     "basemap": {
-      "opacity": 0.65,
-      "brightness": 1.07,
-      "saturation": 0.05,
+      "opacity": 0.85,
+      "brightness": 1.19,
+      "saturation": 0.1,
+      "lensSaturation": 9,
       "lensSize": 220,
       "edgeScale": 0.3,
       "clipToLens": true
@@ -141,7 +142,20 @@
       "ttBoxWidth": 230,
       "ttPadding": 5,
       "ttRadius": 6,
-      "ttDelay": 0.3
+      "ttDelay": 0.3,
+      "clickZoom": null,
+      "clickPitch": null,
+      "clickBearing": null,
+      "pcPointSize": 1.5,
+      "pcSparseness": 1,
+      "pcSaturation": 2.2,
+      "pcMinZoom": 15.5,
+      "clipVolumeType": "sphere",
+      "clipSizeX": 120,
+      "clipSizeY": 120,
+      "clipSizeZ": 120,
+      "clipRadius": 190,
+      "clipHeight": 120
     },
     "studio": {
       "fillColor": "#5abfb6",
