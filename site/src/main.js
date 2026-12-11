@@ -764,9 +764,11 @@ function syncBaselineLensVisibility() {
       lensEl.style.display = 'block';
       lensEl.style.left = `${state.mouseX}px`;
       lensEl.style.top = `${state.mouseY}px`;
+      setLensHole(state.mouseX, state.mouseY, true);
       lensHint.textContent = 'Sweep to reveal baseline';
     } else {
       lensEl.style.display = 'none';
+      setLensHole(0, 0, false);
     }
   }
 
@@ -812,25 +814,23 @@ function syncBaselineLensVisibility() {
   });
 }
 
-// The lens backdrop-filter sees the map AFTER --map-saturation is applied, so divide it out
-// to make --lens-saturation an absolute value (1 = original map colours).
-function syncLensBackdropSaturation() {
-  const root = document.documentElement;
-  const cs = getComputedStyle(root);
-  const base = parseFloat(cs.getPropertyValue('--map-saturation'));
-  const lens = parseFloat(cs.getPropertyValue('--lens-saturation'));
-  const b = Number.isFinite(base) ? Math.max(base, 0.05) : 1;
-  const l = Number.isFinite(lens) ? lens : 2.2;
-  root.style.setProperty('--lens-backdrop-saturation', l / b);
+// Moves the cut-out in the base-map desaturation overlay so the lens shows the unfiltered map.
+function setLensHole(x, y, visible) {
+  const st = document.documentElement.style;
+  st.setProperty('--lens-x', visible ? `${x}px` : '-9999px');
+  st.setProperty('--lens-y', visible ? `${y}px` : '-9999px');
 }
 
 function applyBasemapStyle(bm) {
   if (!bm) return;
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
-  if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
+  if (bm.saturation != null) {
+    document.documentElement.style.setProperty('--map-saturation', bm.saturation);
+    const d = document.getElementById('base-desat');
+    if (d) d.style.display = Math.abs(Number(bm.saturation) - 1) < 0.01 ? 'none' : 'block';
+  }
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
-  syncLensBackdropSaturation();
   if (bm.lensSize != null) {
     document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
     ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
@@ -1341,6 +1341,7 @@ function updateLens() {
   const active = state.lensMode !== null;
   lensEl.style.display = active ? 'block' : 'none';
   if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
+  setLensHole(state.mouseX, state.mouseY, active);
 
   if (state.lensMode === 'fnftp') {
     lensSvg.style.display = 'none';
@@ -1707,7 +1708,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
       makeRangeField('Base Map Saturation', cur.saturation, 0, 2, 0.05, v => { cur.saturation = v; update(); }),
-      makeRangeField('Lens Map Saturation (absolute)', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
+      makeRangeField('Lens Map Saturation (unfiltered copy)', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );

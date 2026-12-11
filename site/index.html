@@ -18,8 +18,9 @@
       --map-contrast: 1.02;
 
       --lens-opacity: 0.9;
-      --lens-saturation: 2.2;            /* absolute target saturation inside the lens */
-      --lens-backdrop-saturation: 2.2;   /* computed in JS: lens / base-map saturation */
+      --lens-saturation: 2.2;   /* saturation of the unfiltered map shown inside the lens (1 = original) */
+      --lens-x: -9999px;
+      --lens-y: -9999px;
       --lens-feature-saturation: 1.35;
       --lens-size: 220px;
 
@@ -38,7 +39,16 @@
     #map { width: 100vw; height: 100vh; background: var(--map-bg-color); }
     #map .maplibregl-canvas {
       opacity: var(--map-opacity);
-      filter: saturate(var(--map-saturation)) brightness(var(--map-brightness)) contrast(var(--map-contrast));
+      filter: brightness(var(--map-brightness)) contrast(var(--map-contrast));
+    }
+    /* Base-map desaturation lives in its own overlay (not on the canvas) so the lens can be cut out of it
+       and show the original, unfiltered map colours. */
+    #base-desat {
+      position: fixed; inset: 0; z-index: 14; pointer-events: none;
+      backdrop-filter: saturate(var(--map-saturation));
+      -webkit-backdrop-filter: saturate(var(--map-saturation));
+      -webkit-mask-image: radial-gradient(circle calc(var(--lens-size) / 2) at var(--lens-x) var(--lens-y), transparent calc(100% - 0.5px), #000 100%);
+      mask-image: radial-gradient(circle calc(var(--lens-size) / 2) at var(--lens-x) var(--lens-y), transparent calc(100% - 0.5px), #000 100%);
     }
 
     /* Top-Left Brand + Live Date/Time Bar */
@@ -128,8 +138,8 @@
       transform: translate(-50%, -50%); opacity: var(--lens-opacity);
       border: 1.5px solid rgba(15,23,42,0.38);
       background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(251,191,36,0.05) 70%, rgba(15,23,42,0.10) 100%);
-      backdrop-filter: saturate(var(--lens-backdrop-saturation)) contrast(1.08);
-      -webkit-backdrop-filter: saturate(var(--lens-backdrop-saturation)) contrast(1.08);
+      backdrop-filter: saturate(var(--lens-saturation)) contrast(1.08);
+      -webkit-backdrop-filter: saturate(var(--lens-saturation)) contrast(1.08);
       box-shadow: inset 0 0 24px rgba(255,255,255,0.35), 0 10px 30px rgba(15,23,42,0.14);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
@@ -371,6 +381,7 @@
 </head>
 <body>
   <div id="map"></div>
+  <div id="base-desat"></div>
   <svg id="lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
   <div id="fnftp-overlay"></div>
   <div id="lens-points-overlay"></div>
