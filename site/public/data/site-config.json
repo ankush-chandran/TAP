@@ -55,7 +55,7 @@
       "opacity": 0.85,
       "brightness": 1.19,
       "saturation": 0.1,
-      "lensSaturation": 9,
+      "lensSaturation": 6,
       "lensSize": 220,
       "edgeScale": 0.3,
       "clipToLens": true
