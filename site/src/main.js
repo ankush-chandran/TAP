@@ -189,7 +189,7 @@ const lensLayerStyles = {
   networks: defaultLayerStyle('#6366f1', {
     showTooltip: true, lensSaturation: 1.4,
     netLinks: true, netMode: 'nearest', netK: 2, netMaxKm: 0,
-    netColor: '#6366f1', netWidth: 0.8, netOpacity: 0.6, netDash: 'solid'
+    netColor: '#6366f1', netWidth: 1.2, netOpacity: 0.85, netDash: 'solid'
   }),
   studio:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4 }),
   fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.4 })
@@ -1213,7 +1213,7 @@ function drawNetworkLinks(svg, pts, style, zScale) {
   path.setAttribute('d', d);
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', style.netColor || style.lineColor);
-  path.setAttribute('stroke-width', String(Math.max(0.4, Number(style.netWidth ?? 0.8) * zScale)));
+  path.setAttribute('stroke-width', String(Math.max(0.6, Number(style.netWidth ?? 1.2) * zScale)));
   path.setAttribute('stroke-opacity', String(style.netOpacity ?? 0.6));
   path.setAttribute('stroke-linecap', 'round');
   const dash = style.netDash === 'dashed' ? '6 4' : style.netDash === 'dotted' ? '1.5 4' : '';
@@ -1244,6 +1244,13 @@ function renderLensFeatures() {
   const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
   let idxCounter = 0;
   const netPts = [];
+  // Representative anchor for linking: the point itself, or the centre of a polygon / line.
+  const addNetAnchor = (coords) => {
+    if (mode !== 'networks' || !coords || !coords.length) return;
+    let sx = 0, sy = 0, n = 0;
+    coords.forEach(c => { if (Number.isFinite(c[0]) && Number.isFinite(c[1])) { sx += c[0]; sy += c[1]; n++; } });
+    if (n) netPts.push([sx / n, sy / n]);
+  };
 
   const processFeature = (feat) => {
     if (!feat) return;
@@ -1253,6 +1260,7 @@ function renderLensFeatures() {
     if (!g) return;
 
     const drawPolygon = (rings) => {
+      addNetAnchor(rings[0]);
       const p = document.createElementNS(SVG_NS, 'path');
       p.setAttribute('class', 'lens-poly');
       p.setAttribute('d', rings.map(r => ringToPath(r) + ' Z').join(' '));
@@ -1266,6 +1274,7 @@ function renderLensFeatures() {
     };
 
     const drawLine = (coords) => {
+      addNetAnchor(coords);
       const d = ringToPath(coords);
       const grp = document.createElementNS(SVG_NS, 'g');
       grp.setAttribute('class', 'lens-line-group');
@@ -1904,8 +1913,8 @@ function buildNetworkLinkControls(s, update) {
     makeRangeField('Links per Marker (nearest)', s.netK ?? 2, 1, 6, 1, v => { s.netK = v; update(); }),
     makeRangeField('Max Link Length (km, 0 = none)', s.netMaxKm ?? 0, 0, 30, 0.1, v => { s.netMaxKm = v; update(); }),
     makeColorField('Link Color', s.netColor || s.lineColor || '#6366f1', v => { s.netColor = v; update(); }),
-    makeRangeField('Link Thickness (px)', s.netWidth ?? 0.8, 0.2, 4, 0.1, v => { s.netWidth = v; update(); }),
-    makeRangeField('Link Opacity', s.netOpacity ?? 0.6, 0.05, 1, 0.05, v => { s.netOpacity = v; update(); }),
+    makeRangeField('Link Thickness (px)', s.netWidth ?? 1.2, 0.2, 4, 0.1, v => { s.netWidth = v; update(); }),
+    makeRangeField('Link Opacity', s.netOpacity ?? 0.85, 0.05, 1, 0.05, v => { s.netOpacity = v; update(); }),
     makeSelectField('Link Pattern', s.netDash || 'solid', ['solid', 'dashed', 'dotted'], v => { s.netDash = v; update(); })
   );
   return grp;
