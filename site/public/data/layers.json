@@ -43,7 +43,7 @@
     "url": "./data/pointclouds/TiwariCampus_Model_4.ply",
     "color": "#7c3aed",
     "source": "Atlas Repo (pointclouds)",
-    "as_of": "2026-12-10",
+    "as_of": "2026-12-11",
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot",
     "anchor": {
