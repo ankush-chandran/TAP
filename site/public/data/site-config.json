@@ -12,8 +12,8 @@
     "baseline-roads-geojson": {
       "fillColor": "#2563eb",
       "fillOpacity": 0.28,
-      "lineColor": "#020203",
-      "lineWidth": 0.5,
+      "lineColor": "#1c1c21",
+      "lineWidth": 2.5,
       "lineOpacity": 1,
       "lineDash": "solid",
       "pointColor": "#2563eb",
@@ -24,6 +24,7 @@
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 1.5,
       "labelField": "",
+      "clipToLens": true,
       "showTooltip": false,
       "tooltipFields": [
         "name",
@@ -34,7 +35,8 @@
       "ttFontSize": 12,
       "ttBoxWidth": 230,
       "ttPadding": 8,
-      "ttRadius": 10
+      "ttRadius": 10,
+      "ttDelay": 1
     },
     "baseline-mbmc-all-lakes-geojson": {
       "fillColor": "#2563eb",
@@ -50,11 +52,12 @@
       "pointStrokeWidth": 0.5
     },
     "basemap": {
-      "opacity": 0.6,
-      "brightness": 1.09,
+      "opacity": 0.65,
+      "brightness": 1.07,
       "saturation": 0.05,
       "lensSize": 220,
-      "edgeScale": 0.3
+      "edgeScale": 0.3,
+      "clipToLens": true
     },
     "fnftp": {
       "fillColor": "#f87171",
