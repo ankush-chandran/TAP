@@ -73,7 +73,8 @@
       "pointOpacity": 1,
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 1.5,
-      "labelField": "Name",
+      "labelField": "",
+      "clipToLens": true,
       "showTooltip": true,
       "tooltipFields": [
         "Name"
@@ -83,7 +84,8 @@
       "ttFontSize": 12,
       "ttBoxWidth": 230,
       "ttPadding": 5,
-      "ttRadius": 10
+      "ttRadius": 10,
+      "ttDelay": 1
     },
     "networks": {
       "fillColor": "#6366f1",
@@ -100,16 +102,18 @@
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 1.5,
       "labelField": "name",
+      "clipToLens": true,
       "showTooltip": true,
       "tooltipFields": [
         "Name of the Lake"
       ],
-      "ttTheme": "dark",
+      "ttTheme": "glass",
       "ttFont": "sans",
       "ttFontSize": 12,
       "ttBoxWidth": 230,
       "ttPadding": 8,
-      "ttRadius": 10
+      "ttRadius": 10,
+      "ttDelay": 0.2
     },
     "place": {
       "fillColor": "#f43f5e",
@@ -125,18 +129,19 @@
       "pointOpacity": 0.95,
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 1.5,
-      "labelField": "name",
-      "showTooltip": false,
+      "labelField": "",
+      "clipToLens": true,
+      "showTooltip": true,
       "tooltipFields": [
-        "name",
-        "description"
+        "name"
       ],
       "ttTheme": "glass",
       "ttFont": "sans",
       "ttFontSize": 11,
       "ttBoxWidth": 230,
       "ttPadding": 5,
-      "ttRadius": 6
+      "ttRadius": 6,
+      "ttDelay": 1
     },
     "studio": {
       "fillColor": "#5abfb6",
@@ -152,18 +157,20 @@
       "pointOpacity": 0.95,
       "pointStrokeColor": "#ffffff",
       "pointStrokeWidth": 1.5,
-      "labelField": "name",
+      "labelField": "",
+      "clipToLens": true,
       "showTooltip": true,
       "tooltipFields": [
-        "name",
-        "description"
+        "name"
       ],
-      "ttTheme": "dark",
+      "ttTheme": "glass",
       "ttFont": "sans",
       "ttFontSize": 11.5,
       "ttBoxWidth": 170,
       "ttPadding": 7,
-      "ttRadius": 4
+      "ttRadius": 4,
+      "ttDelay": 0.2
     }
-  }
+  },
+  "dataOverrides": {}
 }
