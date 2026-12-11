@@ -812,11 +812,25 @@ function syncBaselineLensVisibility() {
   });
 }
 
+// The lens backdrop-filter sees the map AFTER --map-saturation is applied, so divide it out
+// to make --lens-saturation an absolute value (1 = original map colours).
+function syncLensBackdropSaturation() {
+  const root = document.documentElement;
+  const cs = getComputedStyle(root);
+  const base = parseFloat(cs.getPropertyValue('--map-saturation'));
+  const lens = parseFloat(cs.getPropertyValue('--lens-saturation'));
+  const b = Number.isFinite(base) ? Math.max(base, 0.05) : 1;
+  const l = Number.isFinite(lens) ? lens : 2.2;
+  root.style.setProperty('--lens-backdrop-saturation', l / b);
+}
+
 function applyBasemapStyle(bm) {
   if (!bm) return;
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
+  if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
+  syncLensBackdropSaturation();
   if (bm.lensSize != null) {
     document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
     ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
@@ -1661,6 +1675,7 @@ function openStyleEditor(kind, id, keepOpen = false) {
     const cur = {
       opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.72,
       brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.06,
+      saturation: (() => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')); return Number.isFinite(v) ? v : 1; })(),
       lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 2.2,
       lensSize: ATLAS_TUNING.lensRadiusPx * 2,
       edgeScale: 1.0,
@@ -1691,7 +1706,8 @@ function openStyleEditor(kind, id, keepOpen = false) {
       clipChk,
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
+      makeRangeField('Base Map Saturation', cur.saturation, 0, 2, 0.05, v => { cur.saturation = v; update(); }),
+      makeRangeField('Lens Map Saturation (absolute)', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
