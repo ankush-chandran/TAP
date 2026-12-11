@@ -53,9 +53,9 @@
     },
     "basemap": {
       "opacity": 0.85,
-      "brightness": 1.19,
+      "brightness": 1.17,
       "saturation": 0.05,
-      "lensSaturation": 0.6,
+      "lensSaturation": 0.4,
       "lensSize": 220,
       "edgeScale": 0.3,
       "clipToLens": true
