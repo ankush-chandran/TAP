@@ -12,18 +12,6 @@
     "liveness_tier": "snapshot"
   },
   {
-    "id": "networks-fnftp-geojson",
-    "title": "FNFTP",
-    "namespace": "networks",
-    "format": "geojson",
-    "url": "./data/networks/FNFTP.geojson",
-    "color": "#6366f1",
-    "source": "Atlas Repo (networks)",
-    "as_of": "2026-12-10",
-    "licence": "CC-BY-4.0",
-    "liveness_tier": "snapshot"
-  },
-  {
     "id": "networks-lakes-geojson",
     "title": "Lakes",
     "namespace": "networks",
@@ -46,5 +34,28 @@
     "as_of": "2026-12-10",
     "licence": "CC-BY-4.0",
     "liveness_tier": "snapshot"
+  },
+  {
+    "id": "pointclouds-tiwaricampus-model-4-ply",
+    "title": "TiwariCampus Model 4",
+    "namespace": "pointclouds",
+    "format": "pointcloud",
+    "url": "./data/pointclouds/TiwariCampus_Model_4.ply",
+    "color": "#7c3aed",
+    "source": "Atlas Repo (pointclouds)",
+    "as_of": "2026-12-10",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "snapshot",
+    "anchor": {
+      "longitude": 72.8766239,
+      "latitude": 19.2994075,
+      "altitude": -4.9
+    },
+    "crs": "epsg:32643 - WGS 84 / UTM zone 43N +proj=utm +zone=43  +datum=WGS84 +units=m +no_defs",
+    "utmShift": [
+      276877.462858746,
+      2135323.66476559,
+      -4.89976681768894
+    ]
   }
 ]
