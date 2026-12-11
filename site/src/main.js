@@ -299,7 +299,17 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
     map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
 
-  layerMetaMap.set(id, { id, title, srcId, geom, propKeys, style, subLayerIds, visible: initialVis === 'visible' });
+  layerMetaMap.set(id, {
+    id,
+    title,
+    srcId,
+    geom,
+    propKeys,
+    rawGeojson: geojson,
+    style,
+    subLayerIds,
+    visible: initialVis === 'visible'
+  });
   applyGeoLayerStyle(id, style);
 }
 
@@ -361,25 +371,59 @@ function setGeoLayerVisibility(id, visible) {
   syncBaselineLensVisibility();
 }
 
-function isLngLatInsideLens(lngLat) {
-  if (state.mouseX < 0 || state.mouseY < 0) return false;
-  const pt = map.project(lngLat);
-  return Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) <= ATLAS_TUNING.lensRadiusPx;
+function getAllCoordsFromGeometry(geom, out = []) {
+  if (!geom) return out;
+  if (geom.type === 'Point') {
+    if (Array.isArray(geom.coordinates) && typeof geom.coordinates[0] === 'number') {
+      out.push(geom.coordinates);
+    }
+  } else if (Array.isArray(geom.coordinates)) {
+    const walk = arr => {
+      if (!Array.isArray(arr)) return;
+      if (typeof arr[0] === 'number' && typeof arr[1] === 'number') {
+        out.push(arr);
+      } else {
+        arr.forEach(walk);
+      }
+    };
+    walk(geom.coordinates);
+  }
+  return out;
 }
 
-function getFeatureSampleLngLat(feat) {
+function doesFeatureTouchLens(feat, radiusPx) {
+  if (state.mouseX < 0 || state.mouseY < 0) return false;
   const g = feat?.type === 'Feature' ? feat.geometry : feat;
-  if (!g) return null;
-  if (g.type === 'Point') return g.coordinates;
-  if (g.type === 'MultiPoint') return g.coordinates?.[0] || null;
-  const ring =
-    g.type === 'LineString' ? g.coordinates :
-    g.type === 'MultiLineString' ? g.coordinates?.[0] :
-    g.type === 'Polygon' ? g.coordinates?.[0] :
-    g.type === 'MultiPolygon' ? g.coordinates?.[0]?.[0] : null;
-  if (!Array.isArray(ring) || !ring.length) return null;
-  const sum = ring.reduce((acc, c) => [acc[0] + c[0], acc[1] + c[1]], [0, 0]);
-  return [sum[0] / ring.length, sum[1] / ring.length];
+  const coords = getAllCoordsFromGeometry(g);
+  if (!coords.length) return false;
+
+  for (const c of coords) {
+    const pt = map.project(c);
+    if (Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) <= radiusPx) {
+      return true;
+    }
+  }
+
+  if (g?.type === 'Polygon' || g?.type === 'MultiPolygon') {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const c of coords) {
+      const pt = map.project(c);
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    if (
+      state.mouseX >= minX - radiusPx &&
+      state.mouseX <= maxX + radiusPx &&
+      state.mouseY >= minY - radiusPx &&
+      state.mouseY <= maxY + radiusPx
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function syncBaselineLensVisibility() {
@@ -401,7 +445,8 @@ function syncBaselineLensVisibility() {
 
   baselineIds.forEach(id => {
     const info = layerMetaMap.get(id);
-    if (!info) return;
+    const src = map.getSource(info?.srcId);
+    if (!info || !src) return;
 
     if (!info.visible || !state.showBaseline) {
       info.subLayerIds.forEach(lid => {
@@ -411,6 +456,7 @@ function syncBaselineLensVisibility() {
     }
 
     if (!info.style.clipToLens) {
+      if (info.rawGeojson) src.setData(info.rawGeojson);
       info.subLayerIds.forEach(lid => {
         if (!map.getLayer(lid)) return;
         if (lid.endsWith('-label')) {
@@ -422,20 +468,21 @@ function syncBaselineLensVisibility() {
       return;
     }
 
-    const src = map.getSource(info.srcId);
-    const rawData = src?._data;
-    const feats = rawData?.type === 'FeatureCollection' ? rawData.features || [] : rawData ? [rawData] : [];
-    const insideLens = feats.some(f => {
-      const anchor = getFeatureSampleLngLat(f);
-      return anchor && isLngLatInsideLens(anchor);
+    const raw = info.rawGeojson;
+    const feats = raw?.type === 'FeatureCollection' ? raw.features || [] : raw ? [raw] : [];
+    const visibleFeats = feats.filter(f => doesFeatureTouchLens(f, ATLAS_TUNING.lensRadiusPx));
+
+    src.setData({
+      type: 'FeatureCollection',
+      features: visibleFeats
     });
 
     info.subLayerIds.forEach(lid => {
       if (!map.getLayer(lid)) return;
       if (lid.endsWith('-label')) {
-        map.setLayoutProperty(lid, 'visibility', insideLens && info.style.labelField ? 'visible' : 'none');
+        map.setLayoutProperty(lid, 'visibility', visibleFeats.length && info.style.labelField ? 'visible' : 'none');
       } else {
-        map.setLayoutProperty(lid, 'visibility', insideLens ? 'visible' : 'none');
+        map.setLayoutProperty(lid, 'visibility', visibleFeats.length ? 'visible' : 'none');
       }
     });
   });
