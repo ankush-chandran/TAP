@@ -49,6 +49,7 @@ try {
 let workingConfig = structuredClone(savedConfig);
 let editMode = false;
 let hasUnsavedChanges = false;
+let repoDataLoaded = false;
 
 async function syncRepoConfig() {
   try {
@@ -63,7 +64,7 @@ async function syncRepoConfig() {
     workingConfig = structuredClone(savedConfig);
     if (workingConfig.extent) map.jumpTo(workingConfig.extent);
     applyAllSavedStyles();
-    rebuildDynamicCollections();
+    if (repoDataLoaded) rebuildDynamicCollections();
   } catch { /* no site-config.json yet */ }
 }
 
@@ -120,7 +121,7 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     pointColor: color, pointRadius: 5, pointScale: 1.0, dotSize: 14,
     pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
     labelField: 'name',
-    clipToLens: true,
+    clipToLens: false,
     showTooltip: true,
     tooltipFields: ['name', 'description'],
     ttTheme: 'dark',
@@ -130,16 +131,14 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     ttPadding: 8,
     ttRadius: 10,
     ttDelay: 1.0,
-    // Marker click zoom / extent override
     clickZoom: null,
     clickPitch: null,
     clickBearing: null,
-    // Point cloud & volume clipping controls
     pcPointSize: 2.5,
     pcSparseness: 1,
     pcSaturation: 1.0,
     pcMinZoom: ATLAS_TUNING.pointCloudMinZoom,
-    clipVolumeType: 'none', // 'none' | 'cube' | 'cuboid' | 'sphere' | 'cylinder'
+    clipVolumeType: 'none',
     clipSizeX: 120,
     clipSizeY: 120,
     clipSizeZ: 120,
@@ -175,7 +174,7 @@ const STUDIO_DUMMY_GEOJSON = {
 
 let repoGeojsonItems = [];
 let repoPointCloudItems = [];
-const pointCloudRevealedByClick = new Map(); // id -> boolean (revealed when marker clicked)
+const pointCloudRevealedByClick = new Map();
 
 const lensCollections = {
   place: [PLACE_DUMMY_GEOJSON],
@@ -244,7 +243,6 @@ function getActiveVolumeSpec(item) {
   };
 }
 
-// Parse ASCII or Binary little-endian .ply with outlier rejection
 function parsePlyBuffer(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const decoder = new TextDecoder();
@@ -403,7 +401,6 @@ function syncDeckPointClouds() {
     const lensStyle = lensLayerStyles[target] || {};
     const minZoom = Number(ov.pcMinZoom ?? lensStyle.pcMinZoom ?? ATLAS_TUNING.pointCloudMinZoom);
 
-    // Hide point cloud automatically if zoomed back out below minZoom
     const isRevealed = Boolean(pointCloudRevealedByClick.get(item.id));
     if (!isRevealed || currentZoom < minZoom) continue;
 
@@ -759,7 +756,6 @@ function syncBaselineLensVisibility() {
       return;
     }
 
-    // Show full layer immediately when clipToLens is OFF or pointer has not swept yet
     if (!info.style.clipToLens || state.mouseX < 0 || state.mouseY < 0) {
       if (info.rawGeojson) src.setData(info.rawGeojson);
       info.subLayerIds.forEach(lid => {
@@ -830,7 +826,7 @@ function applyAllSavedStyles() {
   syncDeckPointClouds();
 }
 
-map.on('style.load', () => {
+function initMapLayersOnceReady() {
   map.setLight({ anchor: 'viewport', color: '#fffdf8', intensity: ATLAS_TUNING.lightIntensity, position: [1.15, 210, 35] });
 
   let buildingSource = null, buildingSourceLayer = null;
@@ -873,9 +869,12 @@ map.on('style.load', () => {
     });
   }
 
-  loadRepoLayers();
+  loadRepoLayers().then(() => syncRepoConfig());
   loadRepoAnnotations();
-  syncRepoConfig();
+}
+
+map.on('load', () => {
+  initMapLayersOnceReady();
 });
 
 // =========================================================
@@ -1005,20 +1004,27 @@ async function loadRepoLayers() {
   repoPointCloudItems = [];
 
   try {
-    const res = await fetch(`./data/layers.json?v=${Date.now()}`);
+    const res = await fetch(`./data/layers.json?v=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) {
-      listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">No layers indexed yet. Run .\\push.</span>';
+      listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Could not load layers.json (${res.status}). Run .\\push.</span>`;
+      repoDataLoaded = true;
       rebuildDynamicCollections();
       return;
     }
     const registry = await res.json();
+    if (!Array.isArray(registry)) {
+      listEl.innerHTML = '<span style="color:#dc2626;font-size:11px;">layers.json is not an array.</span>';
+      repoDataLoaded = true;
+      rebuildDynamicCollections();
+      return;
+    }
 
     for (const item of registry) {
-      if (!item.url) continue;
+      if (!item || !item.url) continue;
       if (item.format === 'pointcloud') {
         try {
-          const pRes = await fetch(`${item.url}?v=${Date.now()}`);
-          if (!pRes.ok) throw new Error('Point cloud file missing');
+          const pRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
+          if (!pRes.ok) throw new Error(`Point cloud missing (${pRes.status})`);
           const buf = await pRes.arrayBuffer();
           const parsedCloud = parsePlyBuffer(buf);
           if (!parsedCloud || !parsedCloud.count) throw new Error('Could not parse PLY vertices');
@@ -1033,8 +1039,8 @@ async function loadRepoLayers() {
 
       if (item.format === 'geojson') {
         try {
-          const gRes = await fetch(`${item.url}?v=${Date.now()}`);
-          if (!gRes.ok) throw new Error('GeoJSON file missing');
+          const gRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
+          if (!gRes.ok) throw new Error(`File missing (${gRes.status})`);
           const geojson = await gRes.json();
           const coord = getFirstCoord(geojson);
           if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) {
@@ -1042,23 +1048,24 @@ async function loadRepoLayers() {
             continue;
           }
           repoGeojsonItems.push({ item, geojson, coord });
-        } catch {
-          repoGeojsonItems.push({ item, geojson: null, error: 'Could not load GeoJSON' });
+        } catch (err) {
+          repoGeojsonItems.push({ item, geojson: null, error: err.message || 'Could not load GeoJSON' });
         }
       }
     }
 
+    repoDataLoaded = true;
     rebuildDynamicCollections();
-  } catch {
-    listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">Run .\\push to scan data folders.</span>';
+  } catch (err) {
+    repoDataLoaded = true;
+    listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Failed loading layers: ${err.message}</span>`;
+    rebuildDynamicCollections();
   }
 }
 
 // =========================================================
 // 6. UNIFIED DISCOVERY LENS (Place, Networks, Studio) + FNFTP
 // =========================================================
-const formatHour = h => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h - Math.floor(h)) * 60) % 60).padStart(2, '0')}`;
-
 const state = {
   viewMode: 'axo',
   showBaseline: true,
@@ -1728,19 +1735,22 @@ function openStyleEditor(kind, id, keepOpen = false) {
     if (info.geom.poly) {
       const grp = makeGroup('Polygon Fill');
       grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
-      styleControlsEl.appendChild(grp);
+      styleControlsEl.append(grp);
     }
     if (info.geom.line || info.geom.poly) {
       const grp = makeGroup(info.geom.poly ? 'Outline / Stroke' : 'Line Style');
       grp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
-      styleControlsEl.appendChild(grp);
+      styleControlsEl.append(grp);
     }
     if (info.geom.point) {
       const grp = makeGroup('Point Style & Size');
       grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
-      styleControlsEl.appendChild(grp, buildLabelTooltipControls(s, info.propKeys, update));
+      styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update));
     }
-    styleControlsEl.appendChild(buildClippingVolumeControls(s, update));
+    styleControlsEl.appendChild(buildClippingVolumeControls(s, () => {
+      openStyleEditorCurrentRebuild = true;
+      update();
+    }));
   }
   popStyle.classList.add('show');
 }
@@ -1968,7 +1978,7 @@ function createAnnotationPin({ id, title, note, coords, as_of }) {
 }
 async function loadRepoAnnotations() {
   try {
-    const res = await fetch(`./data/annotations.json?v=${Date.now()}`);
+    const res = await fetch(`./data/annotations.json?v=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     (await res.json()).forEach(item => createAnnotationPin({ ...item, id: item.id || `anno-${Math.random()}` }));
   } catch { /* none */ }
