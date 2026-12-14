@@ -84,8 +84,12 @@
     }
     #sec-clock { font-size: 11px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
 
-    /* Bottom-Left Edit Toggle + Extent Button */
-    #edit-dock { position: absolute; bottom: 22px; left: 24px; z-index: 26; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    /* Bottom-Left Edit Toggle + Extent Button (Hidden from visitors by default) */
+    #edit-dock {
+      display: none; position: absolute; bottom: 22px; left: 24px; z-index: 26;
+      flex-direction: column; align-items: center; gap: 10px;
+    }
+    body.can-edit #edit-dock { display: flex; }
     #btn-extent {
       display: none; padding: 6px 12px; border-radius: 999px;
       border: 1.5px solid #0f172a; background: rgba(255,255,255,0.95);
@@ -228,48 +232,47 @@
     .fnftp-card .fn-title { font-weight: 700; margin-bottom: 2px; }
     .fnftp-card .fn-attr { font-size: 0.9em; opacity: 0.9; }
 
-    /* SCHOOL -> THESIS SUBTYPE: B&W ARCHITECTURAL WEB + ACCENT ORBS */
+    /* SCHOOL -> THESIS SUBTYPE: B&W ARCHITECTURAL BEZIER WEB + MUTED ORBS */
     #thesis-web-svg { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 17; pointer-events: none; }
     #thesis-overlay { position: absolute; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; }
     @keyframes thesisBreath {
-      0%, 100% { transform: scale(1); opacity: var(--t-opacity, 0.56); }
-      50%      { transform: scale(1.2); opacity: calc(var(--t-opacity, 0.56) + 0.22); }
+      0%, 100% { transform: scale(1); opacity: var(--t-opacity, 0.54); }
+      50%      { transform: scale(1.18); opacity: calc(var(--t-opacity, 0.54) + 0.2); }
     }
     @keyframes thesisRipple {
-      0%   { transform: scale(0.95); opacity: 0.44; }
-      75%  { transform: scale(2.65); opacity: 0; }
-      100% { transform: scale(2.65); opacity: 0; }
+      0%   { transform: scale(0.95); opacity: 0.4; }
+      75%  { transform: scale(2.55); opacity: 0; }
+      100% { transform: scale(2.55); opacity: 0; }
     }
     .thesis-node {
       position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; transition: opacity 0.28s ease;
+      display: flex; align-items: center; justify-content: center; transition: opacity 0.25s ease;
     }
-    .thesis-node.dimmed { opacity: 0.12; pointer-events: none; }
     .thesis-node.lensed, .thesis-node.is-active { z-index: 24; }
     .thesis-orb {
       position: relative; width: var(--t-size, 15px); height: var(--t-size, 15px);
-      border-radius: 50%; background: var(--t-color, #e07a5f); opacity: var(--t-opacity, 0.56);
-      border: 1.5px solid #0f172a; box-shadow: 0 0 12px color-mix(in srgb, var(--t-color, #e07a5f) 55%, transparent);
+      border-radius: 50%; background: var(--t-color, #b56e57); opacity: var(--t-opacity, 0.54);
+      border: 1.25px solid #0f172a; box-shadow: 0 0 10px color-mix(in srgb, var(--t-color, #b56e57) 42%, transparent);
       transform: scale(var(--zoom-scale));
       animation: thesisBreath var(--pulse-dur, 3.2s) ease-in-out var(--pulse-delay, 0s) infinite;
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
     }
     .thesis-node.unclassified .thesis-orb { border-style: dashed; }
     .thesis-orb::after {
-      content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--t-color, #e07a5f);
+      content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--t-color, #b56e57);
       animation: thesisRipple var(--pulse-dur, 3.2s) ease-out var(--pulse-delay, 0s) infinite;
     }
-    .thesis-node.lensed .thesis-orb, .thesis-node.is-active .thesis-orb { opacity: 0.96; transform: scale(calc(var(--zoom-scale) * 1.25)); animation-play-state: paused; }
+    .thesis-node.lensed .thesis-orb, .thesis-node.is-active .thesis-orb { opacity: 0.94; transform: scale(calc(var(--zoom-scale) * 1.22)); animation-play-state: paused; }
     .thesis-tag {
       position: absolute; top: 50%; left: 50%; pointer-events: none; opacity: 0;
       white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis;
       padding: 3px 8px; border-radius: 3px; font-size: calc(10px * var(--tt-zoom-scale)); font-weight: 600; line-height: 1.25;
       letter-spacing: 0.02em; background: rgba(255,255,255,0.96); color: #0f172a; border: 1px solid #0f172a;
       box-shadow: 0 4px 12px rgba(15,23,42,0.08); transform: translate(-50%, -50%) scale(0.7);
-      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1) var(--tag-delay, 0ms), opacity 0.24s ease var(--tag-delay, 0ms);
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) var(--tag-delay, 0ms), opacity 0.22s ease var(--tag-delay, 0ms);
     }
     .thesis-tag.tag-title { background: #0f172a; color: #fff; border-color: #0f172a; font-weight: 700; }
-    .thesis-tag.tag-cat { border-left: 4px solid var(--t-color, #e07a5f); text-transform: uppercase; font-size: calc(9px * var(--tt-zoom-scale)); letter-spacing: 0.06em; }
+    .thesis-tag.tag-cat { border-left: 4px solid var(--t-color, #b56e57); text-transform: uppercase; font-size: calc(9px * var(--tt-zoom-scale)); letter-spacing: 0.06em; }
     .thesis-tag.tag-loc { font-weight: 400; color: #475569; border-color: rgba(15,23,42,0.45); }
     .thesis-node.lensed .thesis-tag, .thesis-node.is-active .thesis-tag {
       opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1);
@@ -284,20 +287,6 @@
       transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .thesis-node.is-active .thesis-detail { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
-
-    #thesis-legend {
-      display: none; position: absolute; top: 74px; right: 20px; z-index: 23;
-      flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 6px;
-      background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
-      border: 1px solid rgba(15,23,42,0.22); box-shadow: 0 8px 20px rgba(15,23,42,0.06);
-      font-size: 10px; max-width: 205px;
-    }
-    #thesis-legend.show { display: flex; }
-    .legend-title { font-weight: 700; color: #0f172a; margin-bottom: 3px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 9px; border-bottom: 1px solid rgba(15,23,42,0.12); padding-bottom: 4px; }
-    .legend-item { display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 3px; cursor: pointer; color: #1e293b; font-weight: 600; transition: background 0.15s; }
-    .legend-item:hover { background: rgba(15,23,42,0.06); }
-    .legend-item.selected { background: #0f172a; color: #fff; }
-    .legend-swatch { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(15,23,42,0.35); }
 
     #attr-tooltip { display: none; position: fixed; z-index: 45; pointer-events: none; }
     #attr-tooltip .tt-row { margin-bottom: 2px; }
@@ -361,23 +350,15 @@
     .popover h3 { font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: #0f172a; }
     .close-x { background: none; border: none; font-size: 16px; cursor: pointer; color: #64748b; }
 
-    .ed-tabs {
-      display: flex; gap: 4px; background: #f1f5f9; padding: 3px; border-radius: 9px; margin-bottom: 12px;
-    }
+    .ed-tabs { display: flex; gap: 4px; background: #f1f5f9; padding: 3px; border-radius: 9px; margin-bottom: 12px; }
     .ed-tab {
       flex: 1; padding: 6px 4px; border: none; border-radius: 7px; background: transparent;
       color: #475569; font-size: 10.5px; font-weight: 700; cursor: pointer; transition: all 0.15s;
     }
     .ed-tab.active { background: #0f172a; color: #fff; box-shadow: 0 2px 6px rgba(15,23,42,0.18); }
 
-    .ed-card {
-      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
-      padding: 10px 11px; margin-bottom: 9px;
-    }
-    .ed-card-title {
-      font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
-      color: #64748b; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
-    }
+    .ed-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 11px; margin-bottom: 9px; }
+    .ed-card-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 
     .layer-rule-row {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -386,10 +367,7 @@
     .layer-rule-name { font-size: 11px; font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .layer-rule-ns { font-size: 9px; color: #64748b; display: block; font-weight: 500; }
     .seg-group { display: inline-flex; background: #f1f5f9; border-radius: 6px; padding: 2px; gap: 2px; flex-shrink: 0; }
-    .seg-btn {
-      border: none; background: transparent; color: #475569; font-size: 9.5px; font-weight: 700;
-      padding: 3px 6px; border-radius: 5px; cursor: pointer;
-    }
+    .seg-btn { border: none; background: transparent; color: #475569; font-size: 9.5px; font-weight: 700; padding: 3px 6px; border-radius: 5px; cursor: pointer; }
     .seg-btn.on { background: #0f172a; color: #fff; }
     .seg-btn.on-lens { background: #e11d48; color: #fff; }
 
@@ -442,7 +420,6 @@
   <div id="fnftp-overlay"></div>
   <div id="thesis-overlay"></div>
   <div id="lens-points-overlay"></div>
-  <div id="thesis-legend"></div>
   <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
   <div id="attr-tooltip" class="tt-box tt-theme-dark"></div>
   <div id="toast">Coming Soon!</div>
@@ -458,7 +435,7 @@
     </div>
   </div>
 
-  <!-- Bottom-Left Edit Toggle + Extent Button -->
+  <!-- Bottom-Left Edit Toggle + Extent Button (Hidden from visitors; unlock via ?edit=1 or Ctrl+Shift+E) -->
   <div id="edit-dock">
     <button id="btn-extent" title="Set current camera view as the starting extent of the Atlas">⌖ Set Extent</button>
     <div class="orb-wrap">
