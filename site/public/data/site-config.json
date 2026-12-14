@@ -36,7 +36,26 @@
       "ttBoxWidth": 230,
       "ttPadding": 8,
       "ttRadius": 10,
-      "ttDelay": 1
+      "ttDelay": 1,
+      "clickZoom": null,
+      "clickPitch": null,
+      "clickBearing": null,
+      "lensSaturation": 1.15,
+      "thesisDotSize": 15,
+      "thesisOpacity": 0.56,
+      "thesisRadialSpread": 88,
+      "thesisPulseSpeed": 3.2,
+      "thesisLinkRadius": 270,
+      "pcPointSize": 2.5,
+      "pcSparseness": 1,
+      "pcSaturation": 1,
+      "pcMinZoom": 15.5,
+      "clipVolumeType": "none",
+      "clipSizeX": 120,
+      "clipSizeY": 120,
+      "clipSizeZ": 120,
+      "clipRadius": 80,
+      "clipHeight": 120
     },
     "baseline-mbmc-all-lakes-geojson": {
       "fillColor": "#2563eb",
@@ -209,5 +228,10 @@
       "ttDelay": 0.2
     }
   },
-  "dataOverrides": {}
+  "dataOverrides": {},
+  "modeLayerRules": {
+    "baseline": {
+      "baseline-roads-geojson": "lens"
+    }
+  }
 }
