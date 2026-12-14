@@ -232,6 +232,12 @@
   "modeLayerRules": {
     "baseline": {
       "baseline-roads-geojson": "lens"
+    },
+    "place": {
+      "baseline-roads-geojson": "lens"
+    },
+    "networks": {
+      "baseline-roads-geojson": "lens"
     }
   }
 }
