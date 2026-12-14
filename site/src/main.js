@@ -22,7 +22,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v7';
+const STORAGE_KEY = 'atlas_site_config_v8';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -96,14 +96,8 @@ document.getElementById('btn-info').addEventListener('click', () => infoModalBg.
 document.getElementById('btn-close-info').addEventListener('click', () => infoModalBg.classList.remove('show'));
 infoModalBg.addEventListener('click', e => { if (e.target === infoModalBg) infoModalBg.classList.remove('show'); });
 
-function getZoomScale() {
-  const z = map.getZoom();
-  return Math.max(0.22, Math.min(1.12, (z - 9.2) * 0.165));
-}
-function getTooltipZoomScale() {
-  const z = map.getZoom();
-  return Math.max(0.82, Math.min(1.18, 0.72 + (z - 10) * 0.065));
-}
+function getZoomScale() { return Math.max(0.22, Math.min(1.12, (map.getZoom() - 9.2) * 0.165)); }
+function getTooltipZoomScale() { return Math.max(0.82, Math.min(1.18, 0.72 + (map.getZoom() - 10) * 0.065)); }
 function syncZoomScale() {
   document.documentElement.style.setProperty('--zoom-scale', getZoomScale().toFixed(3));
   document.documentElement.style.setProperty('--tt-zoom-scale', getTooltipZoomScale().toFixed(3));
@@ -112,7 +106,7 @@ map.on('zoom', syncZoomScale);
 map.on('load', syncZoomScale);
 
 // =========================================================
-// 3. DATA COLLECTIONS, POINT CLOUDS, CLIPPING VOLUMES & STYLES
+// 3. DATA COLLECTIONS, SCHOOL SUBTYPES, POINT CLOUDS & STYLES
 // =========================================================
 function defaultLayerStyle(color = '#2563eb', extra = {}) {
   return {
@@ -120,31 +114,16 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     lineColor: color, lineWidth: 3.5, lineOpacity: 0.9, lineDash: 'solid',
     pointColor: color, pointRadius: 5, pointScale: 1.0, dotSize: 14,
     pointOpacity: 0.95, pointStrokeColor: '#ffffff', pointStrokeWidth: 1.5,
-    labelField: 'name',
-    clipToLens: false,
-    showTooltip: true,
+    labelField: 'name', clipToLens: false, showTooltip: true,
     tooltipFields: ['name', 'description'],
-    ttTheme: 'dark',
-    ttFont: 'sans',
-    ttFontSize: 12,
-    ttBoxWidth: 230,
-    ttPadding: 8,
-    ttRadius: 10,
-    ttDelay: 1.0,
-    clickZoom: null,
-    clickPitch: null,
-    clickBearing: null,
+    ttTheme: 'dark', ttFont: 'sans', ttFontSize: 12, ttBoxWidth: 230, ttPadding: 8, ttRadius: 10, ttDelay: 1.0,
+    clickZoom: null, clickPitch: null, clickBearing: null,
     lensSaturation: 1.35,
-    pcPointSize: 2.5,
-    pcSparseness: 1,
-    pcSaturation: 1.0,
-    pcMinZoom: ATLAS_TUNING.pointCloudMinZoom,
-    clipVolumeType: 'none',
-    clipSizeX: 120,
-    clipSizeY: 120,
-    clipSizeZ: 120,
-    clipRadius: 80,
-    clipHeight: 120,
+    // Thesis radial/pulsing controls (School -> thesis subtype)
+    thesisDotSize: 18, thesisOpacity: 0.58, thesisRadialSpread: 78, thesisPulseSpeed: 3.2,
+    // Point cloud & volume clipping controls
+    pcPointSize: 2.5, pcSparseness: 1, pcSaturation: 1.0, pcMinZoom: ATLAS_TUNING.pointCloudMinZoom,
+    clipVolumeType: 'none', clipSizeX: 120, clipSizeY: 120, clipSizeZ: 120, clipRadius: 80, clipHeight: 120,
     ...extra
   };
 }
@@ -159,39 +138,60 @@ const PLACE_DUMMY_GEOJSON = {
   ]
 };
 
-const STUDIO_DUMMY_GEOJSON = {
-  type: 'FeatureCollection',
-  features: [
-    { type: 'Feature', properties: { name: 'BlueAtlas Creek Basin', description: 'Tidal edge restoration zone' }, geometry: { type: 'Polygon', coordinates: [[[72.843, 19.280], [72.852, 19.281], [72.853, 19.291], [72.844, 19.290], [72.843, 19.280]]] } },
-    { type: 'Feature', properties: { name: 'Renaturalisation Spine', description: 'Continuous shaded ecological corridor' }, geometry: { type: 'LineString', coordinates: [[72.848, 19.286], [72.856, 19.281], [72.865, 19.278], [72.874, 19.282]] } },
-    { type: 'Feature', properties: { name: 'HydroPulse Corridor', description: 'Permeable stormwater channel' }, geometry: { type: 'LineString', coordinates: [[72.876, 19.290], [72.868, 19.286], [72.858, 19.283], [72.847, 19.284]] } },
-    { type: 'Feature', properties: { name: 'BlueAtlas Tidal Basin', description: 'Ortho Plan Study', _color: '#0284c7', _viewType: 'ortho', _cam: { center: [72.8485, 19.2855], zoom: 16.0, pitch: 0, bearing: 0 } }, geometry: { type: 'Point', coordinates: [72.8485, 19.2855] } },
-    { type: 'Feature', properties: { name: 'Renaturalisation Micro-Forest', description: 'Axonometric Study', _color: '#16a34a', _viewType: 'axo', _cam: { center: [72.8615, 19.2795], zoom: 16.6, pitch: 58, bearing: -35 } }, geometry: { type: 'Point', coordinates: [72.8615, 19.2795] } },
-    { type: 'Feature', properties: { name: 'HydroPulse Retention Park', description: 'Perspective Street View', _color: '#0d9488', _viewType: 'perspective', _cam: { center: [72.8685, 19.2862], zoom: 17.0, pitch: 74, bearing: 25 } }, geometry: { type: 'Point', coordinates: [72.8685, 19.2862] } },
-    { type: 'Feature', properties: { name: 'Station Civic Terrace', description: 'Low-Angle Perspective', _color: '#9333ea', _viewType: 'perspective', _cam: { center: [72.8572, 19.2818], zoom: 17.2, pitch: 76, bearing: -55 } }, geometry: { type: 'Point', coordinates: [72.8572, 19.2818] } },
-    { type: 'Feature', properties: { name: 'Mangrove Boardwalk Edge', description: 'High Axo Overview', _color: '#0ea5e9', _viewType: 'axo', _cam: { center: [72.8465, 19.2890], zoom: 15.8, pitch: 52, bearing: 15 } }, geometry: { type: 'Point', coordinates: [72.8465, 19.2890] } }
-  ]
-};
+// School category macro-themes for normalizing untrusted Thesis category fields
+const THESIS_THEMES = [
+  { id: 'ecology',  label: 'Ecology & Water',           color: '#14b8a6', keywords: ['ecolog', 'water', 'creek', 'mangrove', 'wetland', 'river', 'flood', 'landscape', 'nature', 'biodiv', 'green', 'forest'] },
+  { id: 'housing',  label: 'Housing & Domesticity',     color: '#f97316', keywords: ['hous', 'home', 'domest', 'co-living', 'slum', 'redevelop', 'chawl', 'shelter', 'resid', 'communit', 'neighbourhood'] },
+  { id: 'civic',    label: 'Public Realm & Civic',      color: '#ec4899', keywords: ['public', 'civic', 'market', 'street', 'plaza', 'commons', 'social', 'institution', 'school', 'library', 'health', 'cultural'] },
+  { id: 'mobility', label: 'Mobility & Infrastructure', color: '#6366f1', keywords: ['mobil', 'transit', 'station', 'rail', 'metro', 'road', 'highway', 'infra', 'transport', 'pedestrian', 'walk', 'bridge'] },
+  { id: 'heritage', label: 'Heritage & Memory',         color: '#eab308', keywords: ['herit', 'conserv', 'memory', 'histor', 'craft', 'vernacular', 'identit', 'archive', 'temple', 'fort', 'gaothan'] },
+  { id: 'climate',  label: 'Climate & Materiality',     color: '#0ea5e9', keywords: ['climat', 'heat', 'uhi', 'energy', 'carbon', 'material', 'waste', 'circular', 'resilien', 'sustain', 'thermal'] }
+];
+const THESIS_FALLBACK = { id: 'unclassified', label: 'Unclassified (Review)', color: '#64748b' };
+
+function pickProp(props, candidates, fallback = '') {
+  if (!props) return fallback;
+  const mapLower = Object.fromEntries(Object.entries(props).map(([k, v]) => [k.toLowerCase(), v]));
+  for (const key of candidates) {
+    const val = mapLower[key];
+    if (val != null && String(val).trim() !== '') return String(val).trim();
+  }
+  return fallback;
+}
+
+function resolveThesisMeta(props) {
+  const student     = pickProp(props, ['student', 'student_name', 'author', 'name'], 'Thesis Student');
+  const topic       = pickProp(props, ['topic', 'title', 'thesis_title', 'project'], 'Untitled Thesis');
+  const description = pickProp(props, ['description', 'abstract', 'summary', 'brief', 'desc'], '');
+  const location    = pickProp(props, ['location', 'site', 'place', 'area', 'precinct'], '');
+  const rawCategory = pickProp(props, ['category', 'theme', 'domain', 'typology', 'concern'], '');
+
+  const primaryText = rawCategory.toLowerCase();
+  const contextText = `${rawCategory} ${topic} ${description}`.toLowerCase();
+
+  let matched = THESIS_THEMES.find(t => t.keywords.some(kw => primaryText.includes(kw)));
+  let inferred = false;
+  if (!matched) {
+    matched = THESIS_THEMES.find(t => t.keywords.some(kw => contextText.includes(kw)));
+    inferred = Boolean(matched);
+  }
+  return { student, topic, description, location, rawCategory: rawCategory || 'Uncategorized', theme: matched || THESIS_FALLBACK, inferred };
+}
 
 let repoGeojsonItems = [];
 let repoPointCloudItems = [];
 const pointCloudRevealedByClick = new Map();
 
-const lensCollections = {
-  place: [PLACE_DUMMY_GEOJSON],
-  networks: [],
-  studio: [STUDIO_DUMMY_GEOJSON]
-};
+// lensCollections.school holds non-thesis School subtypes (e.g., studio); schoolThesisCollections holds thesis subtype
+const lensCollections = { place: [PLACE_DUMMY_GEOJSON], networks: [], school: [] };
+const schoolThesisCollections = [];
 const fnftpCollections = [];
+let activeThesisCategoryFilter = null;
 
 const lensLayerStyles = {
   place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.4 }),
-  networks: defaultLayerStyle('#6366f1', {
-    showTooltip: true, lensSaturation: 1.4,
-    netLinks: true, netMode: 'nearest', netK: 2, netMaxKm: 0,
-    netColor: '#6366f1', netWidth: 1.2, netOpacity: 0.85, netDash: 'solid'
-  }),
-  studio:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4 }),
+  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.4 }),
+  school:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4, thesisDotSize: 18, thesisOpacity: 0.58, thesisRadialSpread: 78, thesisPulseSpeed: 3.2 }),
   fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.4 })
 };
 
@@ -200,11 +200,8 @@ const baselineIds = [];
 
 function syncLensFeatureSaturation() {
   const activeMode = state.lensMode;
-  if (activeMode && lensLayerStyles[activeMode]?.lensSaturation != null) {
-    document.documentElement.style.setProperty('--lens-feature-saturation', lensLayerStyles[activeMode].lensSaturation);
-  } else {
-    document.documentElement.style.setProperty('--lens-feature-saturation', 1.35);
-  }
+  const sat = activeMode && lensLayerStyles[activeMode]?.lensSaturation != null ? lensLayerStyles[activeMode].lensSaturation : 1.35;
+  document.documentElement.style.setProperty('--lens-feature-saturation', sat);
 }
 
 function adjustColorSaturation(r, g, b, satFactor) {
@@ -226,27 +223,19 @@ function isPointInsideVolume(x, y, z, vol) {
     return Math.abs(x) <= half && Math.abs(y) <= half && Math.abs(z) <= half;
   }
   if (vol.clipVolumeType === 'cuboid') {
-    const hx = (Number(vol.clipSizeX) || 120) / 2;
-    const hy = (Number(vol.clipSizeY) || 120) / 2;
-    const hz = (Number(vol.clipSizeZ) || 120) / 2;
+    const hx = (Number(vol.clipSizeX) || 120) / 2, hy = (Number(vol.clipSizeY) || 120) / 2, hz = (Number(vol.clipSizeZ) || 120) / 2;
     return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z) <= hz;
   }
-  if (vol.clipVolumeType === 'sphere') {
-    const rad = Number(vol.clipRadius) || 80;
-    return Math.hypot(x, y, z) <= rad;
-  }
+  if (vol.clipVolumeType === 'sphere') return Math.hypot(x, y, z) <= (Number(vol.clipRadius) || 80);
   if (vol.clipVolumeType === 'cylinder') {
-    const rad = Number(vol.clipRadius) || 80;
-    const halfH = (Number(vol.clipHeight) || 120) / 2;
-    return Math.hypot(x, y) <= rad && Math.abs(z) <= halfH;
+    return Math.hypot(x, y) <= (Number(vol.clipRadius) || 80) && Math.abs(z) <= (Number(vol.clipHeight) || 120) / 2;
   }
   return true;
 }
 
 function getActiveVolumeSpec(item) {
   const ov = workingConfig.dataOverrides?.[item.id] || {};
-  const target = getEffectiveTarget(item);
-  const lensStyle = lensLayerStyles[target] || {};
+  const lensStyle = lensLayerStyles[getEffectiveTarget(item)] || {};
   return {
     clipVolumeType: ov.clipVolumeType || lensStyle.clipVolumeType || 'none',
     clipSizeX: ov.clipSizeX ?? lensStyle.clipSizeX ?? 120,
@@ -263,10 +252,9 @@ function parsePlyBuffer(arrayBuffer) {
   let headerEnd = -1;
   for (let i = 0; i < Math.min(bytes.length - 10, 8192); i++) {
     if (
-      bytes[i] === 101 && bytes[i + 1] === 110 && bytes[i + 2] === 100 &&
-      bytes[i + 3] === 95 && bytes[i + 4] === 104 && bytes[i + 5] === 101 &&
-      bytes[i + 6] === 97 && bytes[i + 7] === 100 && bytes[i + 8] === 101 &&
-      bytes[i + 9] === 114
+      bytes[i] === 101 && bytes[i + 1] === 110 && bytes[i + 2] === 100 && bytes[i + 3] === 95 &&
+      bytes[i + 4] === 104 && bytes[i + 5] === 101 && bytes[i + 6] === 97 && bytes[i + 7] === 100 &&
+      bytes[i + 8] === 101 && bytes[i + 9] === 114
     ) {
       let nl = i + 10;
       while (nl < bytes.length && bytes[nl] !== 10) nl++;
@@ -276,12 +264,9 @@ function parsePlyBuffer(arrayBuffer) {
   }
   if (headerEnd === -1) return null;
 
-  const headerText = decoder.decode(bytes.slice(0, headerEnd));
-  const lines = headerText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = decoder.decode(bytes.slice(0, headerEnd)).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const isAscii = lines.some(l => l.includes('format ascii'));
-
-  let vertexCount = 0;
-  let inVertexElement = false;
+  let vertexCount = 0, inVertexElement = false;
   const props = [];
 
   for (const line of lines) {
@@ -296,15 +281,10 @@ function parsePlyBuffer(arrayBuffer) {
   }
   if (!vertexCount) return null;
 
-  const xIdx = props.findIndex(p => p.name === 'x');
-  const yIdx = props.findIndex(p => p.name === 'y');
-  const zIdx = props.findIndex(p => p.name === 'z');
+  const xIdx = props.findIndex(p => p.name === 'x'), yIdx = props.findIndex(p => p.name === 'y'), zIdx = props.findIndex(p => p.name === 'z');
   const rIdx = props.findIndex(p => p.name === 'red' || p.name === 'r');
   const gIdx = props.findIndex(p => p.name === 'green' || p.name === 'g');
   const bIdx = props.findIndex(p => p.name === 'blue' || p.name === 'b');
-
-  const rawPositions = [];
-  const rawColors = [];
   const hasColor = rIdx !== -1 && gIdx !== -1 && bIdx !== -1;
 
   const normalizeColor = (val, type) => {
@@ -315,6 +295,7 @@ function parsePlyBuffer(arrayBuffer) {
     return Math.max(0, Math.min(255, Math.round(val)));
   };
 
+  const rawPositions = [], rawColors = [];
   if (isAscii) {
     const bodyLines = decoder.decode(bytes.slice(headerEnd)).split(/\r?\n/);
     let pCount = 0;
@@ -322,35 +303,20 @@ function parsePlyBuffer(arrayBuffer) {
       if (pCount >= vertexCount) break;
       const tok = raw.trim().split(/\s+/);
       if (tok.length <= Math.max(xIdx, yIdx, zIdx)) continue;
-      const vx = Number(tok[xIdx]);
-      const vy = Number(tok[yIdx]);
-      const vz = zIdx !== -1 ? Number(tok[zIdx]) : 0;
+      const vx = Number(tok[xIdx]), vy = Number(tok[yIdx]), vz = zIdx !== -1 ? Number(tok[zIdx]) : 0;
       if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
       rawPositions.push(vx, vy, vz);
-      if (hasColor) {
-        rawColors.push(
-          normalizeColor(Number(tok[rIdx]), props[rIdx].type),
-          normalizeColor(Number(tok[gIdx]), props[gIdx].type),
-          normalizeColor(Number(tok[bIdx]), props[bIdx].type)
-        );
-      }
+      if (hasColor) rawColors.push(normalizeColor(Number(tok[rIdx]), props[rIdx].type), normalizeColor(Number(tok[gIdx]), props[gIdx].type), normalizeColor(Number(tok[bIdx]), props[bIdx].type));
       pCount++;
     }
   } else {
-    const bodyByteOffset = bytes.byteOffset + headerEnd;
     const bodyByteLength = bytes.byteLength - headerEnd;
     if (bodyByteLength <= 0) return null;
-    const view = new DataView(bytes.buffer, bodyByteOffset, bodyByteLength);
-    const typeSize = t =>
-      t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8' ? 1 :
-      t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16' ? 2 :
-      t === 'double' || t === 'float64' ? 8 : 4;
+    const view = new DataView(bytes.buffer, bytes.byteOffset + headerEnd, bodyByteLength);
+    const typeSize = t => (t === 'uchar' || t === 'uint8' || t === 'char' || t === 'int8') ? 1 : (t === 'short' || t === 'int16' || t === 'ushort' || t === 'uint16') ? 2 : (t === 'double' || t === 'float64') ? 8 : 4;
     const offsets = [];
     let stride = 0;
-    for (const p of props) {
-      offsets.push(stride);
-      stride += typeSize(p.type);
-    }
+    for (const p of props) { offsets.push(stride); stride += typeSize(p.type); }
     const readVal = (byteOff, type) => {
       if (type === 'float' || type === 'float32') return view.getFloat32(byteOff, true);
       if (type === 'double' || type === 'float64') return view.getFloat64(byteOff, true);
@@ -361,7 +327,6 @@ function parsePlyBuffer(arrayBuffer) {
       if (type === 'int' || type === 'int32') return view.getInt32(byteOff, true);
       return view.getUint32(byteOff, true);
     };
-
     for (let i = 0; i < vertexCount; i++) {
       const base = i * stride;
       if (base + stride > view.byteLength) break;
@@ -370,100 +335,67 @@ function parsePlyBuffer(arrayBuffer) {
       const vz = zIdx !== -1 ? readVal(base + offsets[zIdx], props[zIdx].type) : 0;
       if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
       rawPositions.push(vx, vy, vz);
-      if (hasColor) {
-        rawColors.push(
-          normalizeColor(readVal(base + offsets[rIdx], props[rIdx].type), props[rIdx].type),
-          normalizeColor(readVal(base + offsets[gIdx], props[gIdx].type), props[gIdx].type),
-          normalizeColor(readVal(base + offsets[bIdx], props[bIdx].type), props[bIdx].type)
-        );
-      }
+      if (hasColor) rawColors.push(
+        normalizeColor(readVal(base + offsets[rIdx], props[rIdx].type), props[rIdx].type),
+        normalizeColor(readVal(base + offsets[gIdx], props[gIdx].type), props[gIdx].type),
+        normalizeColor(readVal(base + offsets[bIdx], props[bIdx].type), props[bIdx].type)
+      );
     }
   }
 
   const total = Math.floor(rawPositions.length / 3);
   if (!total) return null;
-
   const step = Math.max(1, Math.floor(total / 5000));
   const xs = [], ys = [], zs = [];
-  for (let i = 0; i < total; i += step) {
-    xs.push(rawPositions[i * 3]);
-    ys.push(rawPositions[i * 3 + 1]);
-    zs.push(rawPositions[i * 3 + 2]);
-  }
-  xs.sort((a, b) => a - b);
-  ys.sort((a, b) => a - b);
-  zs.sort((a, b) => a - b);
+  for (let i = 0; i < total; i += step) { xs.push(rawPositions[i * 3]); ys.push(rawPositions[i * 3 + 1]); zs.push(rawPositions[i * 3 + 2]); }
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
   const mid = Math.floor(xs.length / 2);
   const cx = xs[mid], cy = ys[mid], cz = zs[mid];
-  const maxOffsetMeters = 2000;
 
-  const filteredPos = [];
-  const filteredCol = [];
+  const filteredPos = [], filteredCol = [];
   for (let i = 0; i < total; i++) {
-    const px = rawPositions[i * 3];
-    const py = rawPositions[i * 3 + 1];
-    const pz = rawPositions[i * 3 + 2];
-    if (Math.hypot(px - cx, py - cy) > maxOffsetMeters || Math.abs(pz - cz) > maxOffsetMeters) continue;
+    const px = rawPositions[i * 3], py = rawPositions[i * 3 + 1], pz = rawPositions[i * 3 + 2];
+    if (Math.hypot(px - cx, py - cy) > 2000 || Math.abs(pz - cz) > 2000) continue;
     filteredPos.push(px, py, pz);
     if (hasColor) filteredCol.push(rawColors[i * 3], rawColors[i * 3 + 1], rawColors[i * 3 + 2]);
   }
-
   const count = Math.floor(filteredPos.length / 3);
-  if (!count) return null;
-
-  return {
-    positions: new Float32Array(filteredPos),
-    colors: hasColor ? new Uint8Array(filteredCol) : null,
-    count
-  };
+  return count ? { positions: new Float32Array(filteredPos), colors: hasColor ? new Uint8Array(filteredCol) : null, count } : null;
 }
 
 function syncDeckPointClouds() {
   const deckLayers = [];
   const currentZoom = map.getZoom();
 
-  for (const entry of repoPointCloudItems) {
-    const { item, parsedCloud } = entry;
+  for (const { item, parsedCloud } of repoPointCloudItems) {
     if (!parsedCloud || !parsedCloud.count || !item.anchor) continue;
-
     const ov = workingConfig.dataOverrides?.[item.id] || {};
-    const target = getEffectiveTarget(item);
-    const lensStyle = lensLayerStyles[target] || {};
+    const lensStyle = lensLayerStyles[getEffectiveTarget(item)] || {};
     const minZoom = Number(ov.pcMinZoom ?? lensStyle.pcMinZoom ?? ATLAS_TUNING.pointCloudMinZoom);
-
-    const isRevealed = Boolean(pointCloudRevealedByClick.get(item.id));
-    if (!isRevealed || currentZoom < minZoom) continue;
+    if (!pointCloudRevealedByClick.get(item.id) || currentZoom < minZoom) continue;
 
     const sparseness = Math.max(1, Math.min(20, Number(ov.pcSparseness ?? lensStyle.pcSparseness ?? 1)));
     const sat = Number(ov.pcSaturation ?? lensStyle.pcSaturation ?? 1.0);
     const ptSize = Number(ov.pcPointSize ?? lensStyle.pcPointSize ?? 2.5);
     const vol = getActiveVolumeSpec(item);
-
     const hex = ov.color || item.color || '#7c3aed';
-    const baseR = parseInt(hex.slice(1, 3), 16) || 124;
-    const baseG = parseInt(hex.slice(3, 5), 16) || 58;
-    const baseB = parseInt(hex.slice(5, 7), 16) || 237;
+    const baseR = parseInt(hex.slice(1, 3), 16) || 124, baseG = parseInt(hex.slice(3, 5), 16) || 58, baseB = parseInt(hex.slice(5, 7), 16) || 237;
 
-    const outPos = [];
-    const outCol = [];
-
+    const outPos = [], outCol = [];
     for (let i = 0; i < parsedCloud.count; i += sparseness) {
-      const px = parsedCloud.positions[i * 3];
-      const py = parsedCloud.positions[i * 3 + 1];
-      const pz = parsedCloud.positions[i * 3 + 2];
+      const px = parsedCloud.positions[i * 3], py = parsedCloud.positions[i * 3 + 1], pz = parsedCloud.positions[i * 3 + 2];
       if (!isPointInsideVolume(px, py, pz, vol)) continue;
-
       outPos.push(px, py, pz);
-      const cr = parsedCloud.colors ? parsedCloud.colors[i * 3] : baseR;
-      const cg = parsedCloud.colors ? parsedCloud.colors[i * 3 + 1] : baseG;
-      const cb = parsedCloud.colors ? parsedCloud.colors[i * 3 + 2] : baseB;
-      const rgba = adjustColorSaturation(cr, cg, cb, sat);
+      const rgba = adjustColorSaturation(
+        parsedCloud.colors ? parsedCloud.colors[i * 3] : baseR,
+        parsedCloud.colors ? parsedCloud.colors[i * 3 + 1] : baseG,
+        parsedCloud.colors ? parsedCloud.colors[i * 3 + 2] : baseB,
+        sat
+      );
       outCol.push(rgba[0], rgba[1], rgba[2], rgba[3]);
     }
-
     if (!outPos.length) continue;
-    const posArr = new Float32Array(outPos);
-    const colArr = new Uint8Array(outCol);
+    const posArr = new Float32Array(outPos), colArr = new Uint8Array(outCol);
 
     deckLayers.push(new PointCloudLayer({
       id: `pc-${item.id}`,
@@ -476,7 +408,6 @@ function syncDeckPointClouds() {
       pickable: true
     }));
   }
-
   deckOverlay.setProps({ layers: deckLayers });
 }
 
@@ -486,9 +417,7 @@ function collectPropertyKeys(collections) {
     if (!obj) return;
     if (Array.isArray(obj)) { obj.forEach(visit); return; }
     if (obj.type === 'FeatureCollection') (obj.features || []).forEach(visit);
-    else if (obj.type === 'Feature' && obj.properties) {
-      Object.keys(obj.properties).forEach(k => { if (!k.startsWith('_')) keys.add(k); });
-    }
+    else if (obj.type === 'Feature' && obj.properties) Object.keys(obj.properties).forEach(k => { if (!k.startsWith('_')) keys.add(k); });
   };
   visit(collections);
   return [...keys];
@@ -523,15 +452,12 @@ function applyTooltipBoxStyle(el, s) {
 // 4. BASELINE GEOJSON LAYERS (Reliable Load + Lens Clipping)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
-let ttTimer = null;
-let ttActiveKey = null;
-let ttPos = { x: 0, y: 0 };
+let ttTimer = null, ttActiveKey = null, ttPos = { x: 0, y: 0 };
 
 function renderTooltipNow(props, style) {
   const rows = (style.tooltipFields || [])
     .filter(k => props && props[k] != null && String(props[k]).trim() !== '')
-    .map(k => `<div class="tt-row"><span class="tt-key">${k}:</span>${props[k]}</div>`)
-    .join('');
+    .map(k => `<div class="tt-row"><span class="tt-key">${k}:</span>${props[k]}</div>`).join('');
   if (!rows) { tooltipEl.style.display = 'none'; return; }
   applyTooltipBoxStyle(tooltipEl, style);
   tooltipEl.innerHTML = rows;
@@ -543,53 +469,28 @@ function renderTooltipNow(props, style) {
 function showAttrTooltip(x, y, props, style, key = 'default') {
   ttPos = { x, y };
   if (tooltipEl.style.display === 'block' && ttActiveKey === key) {
-    tooltipEl.style.left = `${x + 14}px`;
-    tooltipEl.style.top = `${y + 14}px`;
-    return;
+    tooltipEl.style.left = `${x + 14}px`; tooltipEl.style.top = `${y + 14}px`; return;
   }
   if (ttActiveKey !== key) {
-    clearTimeout(ttTimer);
-    tooltipEl.style.display = 'none';
-    ttActiveKey = key;
+    clearTimeout(ttTimer); tooltipEl.style.display = 'none'; ttActiveKey = key;
     const delayMs = Math.max(0, Number(style.ttDelay ?? 1.0) * 1000);
-    if (delayMs === 0) {
-      renderTooltipNow(props, style);
-    } else {
-      ttTimer = setTimeout(() => {
-        if (ttActiveKey === key) renderTooltipNow(props, style);
-      }, delayMs);
-    }
+    if (delayMs === 0) renderTooltipNow(props, style);
+    else ttTimer = setTimeout(() => { if (ttActiveKey === key) renderTooltipNow(props, style); }, delayMs);
   }
 }
 
-function hideAttrTooltip() {
-  clearTimeout(ttTimer);
-  ttTimer = null;
-  ttActiveKey = null;
-  tooltipEl.style.display = 'none';
-}
+function hideAttrTooltip() { clearTimeout(ttTimer); ttTimer = null; ttActiveKey = null; tooltipEl.style.display = 'none'; }
 
 function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible' } = {}) {
   const srcId = `src-${id}`;
   if (map.getSource(srcId)) {
     const existing = layerMetaMap.get(id);
-    if (existing) {
-      existing.title = title;
-      existing.rawGeojson = geojson;
-      map.getSource(srcId).setData(geojson);
-      applyGeoLayerStyle(id, existing.style);
-    }
+    if (existing) { existing.title = title; existing.rawGeojson = geojson; map.getSource(srcId).setData(geojson); applyGeoLayerStyle(id, existing.style); }
     return;
   }
-
-  const geom = detectGeometries(geojson);
-  const propKeys = collectPropertyKeys([geojson]);
-  const savedLayerStyle = workingConfig.styles[id] || {};
+  const geom = detectGeometries(geojson), propKeys = collectPropertyKeys([geojson]);
   const defaultClip = workingConfig.styles.basemap?.clipToLens ?? false;
-  const style = {
-    ...defaultLayerStyle(baseColor, { labelField: '', clipToLens: defaultClip, showTooltip: false }),
-    ...savedLayerStyle
-  };
+  const style = { ...defaultLayerStyle(baseColor, { labelField: '', clipToLens: defaultClip, showTooltip: false }), ...(workingConfig.styles[id] || {}) };
 
   map.addSource(srcId, { type: 'geojson', data: geojson });
   const subLayerIds = [];
@@ -607,41 +508,19 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
     map.addLayer({ id: `${srcId}-pt`, type: 'circle', source: srcId, filter: ['==', '$type', 'Point'], layout: { visibility: initialVis }, paint: { 'circle-color': style.pointColor, 'circle-opacity': style.pointOpacity, 'circle-stroke-color': style.pointStrokeColor } });
     map.addLayer({
       id: `${srcId}-label`, type: 'symbol', source: srcId, filter: ['==', '$type', 'Point'],
-      layout: {
-        visibility: initialVis === 'visible' && style.labelField ? 'visible' : 'none',
-        'text-field': style.labelField ? ['get', style.labelField] : '',
-        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 14],
-        'text-offset': [0, 1.2], 'text-anchor': 'top'
-      },
+      layout: { visibility: initialVis === 'visible' && style.labelField ? 'visible' : 'none', 'text-field': style.labelField ? ['get', style.labelField] : '', 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 14], 'text-offset': [0, 1.2], 'text-anchor': 'top' },
       paint: { 'text-color': '#0f172a', 'text-halo-color': '#f6f5f0', 'text-halo-width': 1.5 }
     });
     subLayerIds.push(`${srcId}-pt`, `${srcId}-label`);
-
     map.on('mousemove', `${srcId}-pt`, e => {
       const info = layerMetaMap.get(id);
       if (!info?.style.showTooltip || !e.features?.[0]) { hideAttrTooltip(); return; }
-      showAttrTooltip(
-        e.originalEvent.clientX,
-        e.originalEvent.clientY,
-        e.features[0].properties,
-        info.style,
-        `${id}-${JSON.stringify(e.features[0].geometry.coordinates)}`
-      );
+      showAttrTooltip(e.originalEvent.clientX, e.originalEvent.clientY, e.features[0].properties, info.style, `${id}-${JSON.stringify(e.features[0].geometry.coordinates)}`);
     });
     map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
 
-  layerMetaMap.set(id, {
-    id,
-    title,
-    srcId,
-    geom,
-    propKeys,
-    rawGeojson: geojson,
-    style,
-    subLayerIds,
-    visible: initialVis === 'visible'
-  });
+  layerMetaMap.set(id, { id, title, srcId, geom, propKeys, rawGeojson: geojson, style, subLayerIds, visible: initialVis === 'visible' });
   applyGeoLayerStyle(id, style);
 }
 
@@ -650,40 +529,18 @@ function applyGeoLayerStyle(id, s) {
   if (!info) return;
   info.style = s;
   const dash = s.lineDash === 'dashed' ? [4, 3] : s.lineDash === 'dotted' ? [1, 2] : [1, 0];
-  const lw = Number(s.lineWidth), pr = Number(s.pointRadius), sw = Number(s.pointStrokeWidth);
-  const ts = Number(s.ttFontSize ?? 12);
-
+  const lw = Number(s.lineWidth), pr = Number(s.pointRadius), sw = Number(s.pointStrokeWidth), ts = Number(s.ttFontSize ?? 12);
   const zoomLineW = ['interpolate', ['linear'], ['zoom'], 10, Math.max(0.4, lw * 0.22), 13, Math.max(0.8, lw * 0.55), 15, lw, 17.5, lw * 1.45];
   const zoomPtR   = ['interpolate', ['linear'], ['zoom'], 10, Math.max(1.2, pr * 0.25), 13, Math.max(2.2, pr * 0.55), 15, pr, 17.5, pr * 1.4];
   const zoomSw    = ['interpolate', ['linear'], ['zoom'], 10, sw * 0.3, 15, sw];
   const zoomTxt   = ['interpolate', ['linear'], ['zoom'], 11, Math.max(9, ts * 0.85), 14.5, ts, 17.5, ts * 1.15];
 
-  if (map.getLayer(`${info.srcId}-fill`)) {
-    map.setPaintProperty(`${info.srcId}-fill`, 'fill-color', s.fillColor);
-    map.setPaintProperty(`${info.srcId}-fill`, 'fill-opacity', Number(s.fillOpacity));
-  }
-  if (map.getLayer(`${info.srcId}-poly-outline`)) {
-    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-color', s.lineColor);
-    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-width', zoomLineW);
-    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-opacity', Number(s.lineOpacity));
-    map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-dasharray', dash);
-  }
-  if (map.getLayer(`${info.srcId}-line`)) {
-    map.setPaintProperty(`${info.srcId}-line`, 'line-color', s.lineColor);
-    map.setPaintProperty(`${info.srcId}-line`, 'line-width', zoomLineW);
-    map.setPaintProperty(`${info.srcId}-line`, 'line-opacity', Number(s.lineOpacity));
-    map.setPaintProperty(`${info.srcId}-line`, 'line-dasharray', dash);
-  }
-  if (map.getLayer(`${info.srcId}-pt`)) {
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-color', s.pointColor);
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-radius', zoomPtR);
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-opacity', Number(s.pointOpacity));
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-color', s.pointStrokeColor);
-    map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-width', zoomSw);
-  }
+  if (map.getLayer(`${info.srcId}-fill`)) { map.setPaintProperty(`${info.srcId}-fill`, 'fill-color', s.fillColor); map.setPaintProperty(`${info.srcId}-fill`, 'fill-opacity', Number(s.fillOpacity)); }
+  if (map.getLayer(`${info.srcId}-poly-outline`)) { map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-color', s.lineColor); map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-width', zoomLineW); map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-opacity', Number(s.lineOpacity)); map.setPaintProperty(`${info.srcId}-poly-outline`, 'line-dasharray', dash); }
+  if (map.getLayer(`${info.srcId}-line`)) { map.setPaintProperty(`${info.srcId}-line`, 'line-color', s.lineColor); map.setPaintProperty(`${info.srcId}-line`, 'line-width', zoomLineW); map.setPaintProperty(`${info.srcId}-line`, 'line-opacity', Number(s.lineOpacity)); map.setPaintProperty(`${info.srcId}-line`, 'line-dasharray', dash); }
+  if (map.getLayer(`${info.srcId}-pt`)) { map.setPaintProperty(`${info.srcId}-pt`, 'circle-color', s.pointColor); map.setPaintProperty(`${info.srcId}-pt`, 'circle-radius', zoomPtR); map.setPaintProperty(`${info.srcId}-pt`, 'circle-opacity', Number(s.pointOpacity)); map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-color', s.pointStrokeColor); map.setPaintProperty(`${info.srcId}-pt`, 'circle-stroke-width', zoomSw); }
   if (map.getLayer(`${info.srcId}-label`)) {
-    const showLbl = info.visible && Boolean(s.labelField);
-    map.setLayoutProperty(`${info.srcId}-label`, 'visibility', showLbl ? 'visible' : 'none');
+    map.setLayoutProperty(`${info.srcId}-label`, 'visibility', info.visible && Boolean(s.labelField) ? 'visible' : 'none');
     map.setLayoutProperty(`${info.srcId}-label`, 'text-size', zoomTxt);
     if (s.labelField) map.setLayoutProperty(`${info.srcId}-label`, 'text-field', ['get', s.labelField]);
   }
@@ -694,30 +551,15 @@ function setGeoLayerVisibility(id, visible) {
   const info = layerMetaMap.get(id);
   if (!info) return;
   info.visible = visible;
-  if (!visible) {
-    info.subLayerIds.forEach(lid => {
-      if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none');
-    });
-    return;
-  }
+  if (!visible) { info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none'); }); return; }
   syncBaselineLensVisibility();
 }
 
 function getAllCoordsFromGeometry(geom, out = []) {
   if (!geom) return out;
-  if (geom.type === 'Point') {
-    if (Array.isArray(geom.coordinates) && typeof geom.coordinates[0] === 'number') {
-      out.push(geom.coordinates);
-    }
-  } else if (Array.isArray(geom.coordinates)) {
-    const walk = arr => {
-      if (!Array.isArray(arr)) return;
-      if (typeof arr[0] === 'number' && typeof arr[1] === 'number') {
-        out.push(arr);
-      } else {
-        arr.forEach(walk);
-      }
-    };
+  if (geom.type === 'Point') { if (Array.isArray(geom.coordinates) && typeof geom.coordinates[0] === 'number') out.push(geom.coordinates); }
+  else if (Array.isArray(geom.coordinates)) {
+    const walk = arr => { if (!Array.isArray(arr)) return; if (typeof arr[0] === 'number' && typeof arr[1] === 'number') out.push(arr); else arr.forEach(walk); };
     walk(geom.coordinates);
   }
   return out;
@@ -728,144 +570,62 @@ function doesFeatureTouchLens(feat, radiusPx) {
   const g = feat?.type === 'Feature' ? feat.geometry : feat;
   const coords = getAllCoordsFromGeometry(g);
   if (!coords.length) return false;
-
   for (const c of coords) {
     const pt = map.project(c);
-    if (Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) <= radiusPx) {
-      return true;
-    }
+    if (Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) <= radiusPx) return true;
   }
-
   if (g?.type === 'Polygon' || g?.type === 'MultiPolygon') {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const c of coords) {
-      const pt = map.project(c);
-      if (pt.x < minX) minX = pt.x;
-      if (pt.y < minY) minY = pt.y;
-      if (pt.x > maxX) maxX = pt.x;
-      if (pt.y > maxY) maxY = pt.y;
-    }
-    if (
-      state.mouseX >= minX - radiusPx &&
-      state.mouseX <= maxX + radiusPx &&
-      state.mouseY >= minY - radiusPx &&
-      state.mouseY <= maxY + radiusPx
-    ) {
-      return true;
-    }
+    for (const c of coords) { const pt = map.project(c); if (pt.x < minX) minX = pt.x; if (pt.y < minY) minY = pt.y; if (pt.x > maxX) maxX = pt.x; if (pt.y > maxY) maxY = pt.y; }
+    if (state.mouseX >= minX - radiusPx && state.mouseX <= maxX + radiusPx && state.mouseY >= minY - radiusPx && state.mouseY <= maxY + radiusPx) return true;
   }
   return false;
 }
 
 function syncBaselineLensVisibility() {
-  const anyClipped = baselineIds.some(id => {
-    const info = layerMetaMap.get(id);
-    return info && info.visible && Boolean(info.style.clipToLens);
-  });
-
+  const anyClipped = baselineIds.some(id => { const info = layerMetaMap.get(id); return info && info.visible && Boolean(info.style.clipToLens); });
   if (state.lensMode === null) {
     if (anyClipped && state.showBaseline && state.mouseX >= 0 && state.mouseY >= 0) {
-      lensEl.style.display = 'block';
-      lensEl.style.left = `${state.mouseX}px`;
-      lensEl.style.top = `${state.mouseY}px`;
-      setLensHole(state.mouseX, state.mouseY, true);
-      lensHint.textContent = 'Sweep to reveal baseline';
-    } else {
-      lensEl.style.display = 'none';
-      setLensHole(0, 0, false);
-    }
+      lensEl.style.display = 'block'; lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; lensHint.textContent = 'Sweep to reveal baseline';
+    } else lensEl.style.display = 'none';
   }
-
   baselineIds.forEach(id => {
-    const info = layerMetaMap.get(id);
-    const src = map.getSource(info?.srcId);
+    const info = layerMetaMap.get(id), src = map.getSource(info?.srcId);
     if (!info || !src) return;
-
-    if (!info.visible || !state.showBaseline) {
-      info.subLayerIds.forEach(lid => {
-        if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none');
-      });
-      return;
-    }
-
+    if (!info.visible || !state.showBaseline) { info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none'); }); return; }
     if (!info.style.clipToLens || state.mouseX < 0 || state.mouseY < 0) {
       if (info.rawGeojson) src.setData(info.rawGeojson);
-      info.subLayerIds.forEach(lid => {
-        if (!map.getLayer(lid)) return;
-        if (lid.endsWith('-label')) {
-          map.setLayoutProperty(lid, 'visibility', info.style.labelField ? 'visible' : 'none');
-        } else {
-          map.setLayoutProperty(lid, 'visibility', 'visible');
-        }
-      });
+      info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', lid.endsWith('-label') ? (info.style.labelField ? 'visible' : 'none') : 'visible'); });
       return;
     }
-
-    const raw = info.rawGeojson;
-    const feats = raw?.type === 'FeatureCollection' ? raw.features || [] : raw ? [raw] : [];
+    const raw = info.rawGeojson, feats = raw?.type === 'FeatureCollection' ? raw.features || [] : raw ? [raw] : [];
     const visibleFeats = feats.filter(f => doesFeatureTouchLens(f, ATLAS_TUNING.lensRadiusPx));
-
     src.setData({ type: 'FeatureCollection', features: visibleFeats });
-
-    info.subLayerIds.forEach(lid => {
-      if (!map.getLayer(lid)) return;
-      if (lid.endsWith('-label')) {
-        map.setLayoutProperty(lid, 'visibility', visibleFeats.length && info.style.labelField ? 'visible' : 'none');
-      } else {
-        map.setLayoutProperty(lid, 'visibility', visibleFeats.length ? 'visible' : 'none');
-      }
-    });
+    info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', lid.endsWith('-label') ? (visibleFeats.length && info.style.labelField ? 'visible' : 'none') : (visibleFeats.length ? 'visible' : 'none')); });
   });
-}
-
-// Moves the cut-out in the base-map desaturation overlay so the lens shows the unfiltered map.
-function setLensHole(x, y, visible) {
-  const st = document.documentElement.style;
-  st.setProperty('--lens-x', visible ? `${x}px` : '-9999px');
-  st.setProperty('--lens-y', visible ? `${y}px` : '-9999px');
 }
 
 function applyBasemapStyle(bm) {
   if (!bm) return;
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
-  if (bm.saturation != null) {
-    document.documentElement.style.setProperty('--map-saturation', bm.saturation);
-    const d = document.getElementById('base-desat');
-    if (d) d.style.display = Math.abs(Number(bm.saturation) - 1) < 0.01 ? 'none' : 'block';
-  }
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
-  if (bm.lensSize != null) {
-    document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
-    ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
-  }
+  if (bm.lensSize != null) { document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`); ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2; }
   if (bm.edgeScale != null && map.getLayer('atlas-building-ink-edges')) {
     const k = Number(bm.edgeScale);
-    map.setPaintProperty('atlas-building-ink-edges', 'line-width', [
-      'interpolate', ['linear'], ['zoom'],
-      13, ATLAS_TUNING.buildingEdgeWidthMin * k,
-      16, ATLAS_TUNING.buildingEdgeWidthMax * k
-    ]);
+    map.setPaintProperty('atlas-building-ink-edges', 'line-width', ['interpolate', ['linear'], ['zoom'], 13, ATLAS_TUNING.buildingEdgeWidthMin * k, 16, ATLAS_TUNING.buildingEdgeWidthMax * k]);
   }
-  if (bm.clipToLens != null) {
-    baselineIds.forEach(bid => {
-      const info = layerMetaMap.get(bid);
-      if (info) info.style.clipToLens = Boolean(bm.clipToLens);
-    });
-  }
+  if (bm.clipToLens != null) baselineIds.forEach(bid => { const info = layerMetaMap.get(bid); if (info) info.style.clipToLens = Boolean(bm.clipToLens); });
   syncBaselineLensVisibility();
 }
 
 function applyAllSavedStyles() {
-  layerMetaMap.forEach((info, id) => {
-    if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] });
-  });
-  ['place', 'networks', 'studio', 'fnftp'].forEach(k => {
-    if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] };
-  });
+  layerMetaMap.forEach((info, id) => { if (workingConfig.styles[id]) applyGeoLayerStyle(id, { ...info.style, ...workingConfig.styles[id] }); });
+  ['place', 'networks', 'school', 'fnftp'].forEach(k => { if (workingConfig.styles[k]) lensLayerStyles[k] = { ...lensLayerStyles[k], ...workingConfig.styles[k] }; });
   applyBasemapStyle(workingConfig.styles.basemap);
   syncLensFeatureSaturation();
   renderLensFeatures();
+  renderSchoolThesisPoints();
   renderFnftpPoints();
   syncBaselineLensVisibility();
   syncDeckPointClouds();
@@ -873,20 +633,15 @@ function applyAllSavedStyles() {
 
 function initMapLayersOnceReady() {
   map.setLight({ anchor: 'viewport', color: '#fffdf8', intensity: ATLAS_TUNING.lightIntensity, position: [1.15, 210, 35] });
-
   let buildingSource = null, buildingSourceLayer = null;
   for (const layer of map.getStyle().layers || []) {
     const id = layer.id.toLowerCase();
     try {
       if (layer.type === 'background') map.setPaintProperty(layer.id, 'background-color', '#f2f0ea');
-      else if (id.includes('water')) {
-        if (layer.type === 'fill') map.setPaintProperty(layer.id, 'fill-color', '#9fc5de');
-        if (layer.type === 'line') map.setPaintProperty(layer.id, 'line-color', '#7baac9');
-      } else if (id.includes('park') || id.includes('grass') || id.includes('wood') || id.includes('landcover') || id.includes('landuse')) {
-        if (layer.type === 'fill') { map.setPaintProperty(layer.id, 'fill-color', '#b9d4ab'); map.setPaintProperty(layer.id, 'fill-opacity', 0.72); }
-      } else if (layer.type === 'line' && (id.includes('road') || id.includes('highway') || id.includes('street') || id.includes('path') || id.includes('rail'))) {
-        const major = id.includes('motorway') || id.includes('trunk') || id.includes('primary');
-        map.setPaintProperty(layer.id, 'line-color', major ? '#c49a6c' : '#c7c5bc');
+      else if (id.includes('water')) { if (layer.type === 'fill') map.setPaintProperty(layer.id, 'fill-color', '#9fc5de'); if (layer.type === 'line') map.setPaintProperty(layer.id, 'line-color', '#7baac9'); }
+      else if (id.includes('park') || id.includes('grass') || id.includes('wood') || id.includes('landcover') || id.includes('landuse')) { if (layer.type === 'fill') { map.setPaintProperty(layer.id, 'fill-color', '#b9d4ab'); map.setPaintProperty(layer.id, 'fill-opacity', 0.72); } }
+      else if (layer.type === 'line' && (id.includes('road') || id.includes('highway') || id.includes('street') || id.includes('path') || id.includes('rail'))) {
+        map.setPaintProperty(layer.id, 'line-color', (id.includes('motorway') || id.includes('trunk') || id.includes('primary')) ? '#c49a6c' : '#c7c5bc');
       } else if (layer.type === 'fill-extrusion' && id.includes('building')) {
         buildingSource = layer.source; buildingSourceLayer = layer['source-layer'];
         map.setPaintProperty(layer.id, 'fill-extrusion-color', ATLAS_TUNING.buildingColor);
@@ -897,33 +652,23 @@ function initMapLayersOnceReady() {
         map.setPaintProperty(layer.id, 'fill-color', ATLAS_TUNING.buildingColor);
         map.setPaintProperty(layer.id, 'fill-outline-color', ATLAS_TUNING.buildingEdgeColor);
       } else if (layer.type === 'symbol') {
-        map.setPaintProperty(layer.id, 'text-color', '#475569');
-        map.setPaintProperty(layer.id, 'text-halo-color', '#f2f0ea');
+        map.setPaintProperty(layer.id, 'text-color', '#475569'); map.setPaintProperty(layer.id, 'text-halo-color', '#f2f0ea');
       }
     } catch { /* ignore */ }
   }
-
   if (buildingSource && buildingSourceLayer && !map.getLayer('atlas-building-ink-edges')) {
     map.addLayer({
       id: 'atlas-building-ink-edges', type: 'line', source: buildingSource, 'source-layer': buildingSourceLayer, minzoom: 13,
-      paint: {
-        'line-color': ATLAS_TUNING.buildingEdgeColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, ATLAS_TUNING.buildingEdgeWidthMin, 16, ATLAS_TUNING.buildingEdgeWidthMax],
-        'line-opacity': ATLAS_TUNING.buildingEdgeOpacity
-      }
+      paint: { 'line-color': ATLAS_TUNING.buildingEdgeColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, ATLAS_TUNING.buildingEdgeWidthMin, 16, ATLAS_TUNING.buildingEdgeWidthMax], 'line-opacity': ATLAS_TUNING.buildingEdgeOpacity }
     });
   }
-
   loadRepoLayers().then(() => syncRepoConfig());
   loadRepoAnnotations();
 }
-
-map.on('load', () => {
-  initMapLayersOnceReady();
-});
+map.on('load', initMapLayersOnceReady);
 
 // =========================================================
-// 5. AUTO-LOAD REPO LAYERS + AUTO PLACE MARKERS FOR POINT CLOUDS
+// 5. AUTO-LOAD REPO LAYERS + SCHOOL SUBTYPE DETECTION
 // =========================================================
 function getFirstCoord(geojson) {
   const f = geojson.type === 'FeatureCollection' ? geojson.features?.[0] : geojson;
@@ -938,18 +683,22 @@ function getEffectiveTarget(item) {
   if (item.format === 'pointcloud') return 'place';
   if (item.namespace === 'places') return 'place';
   if (item.namespace === 'networks') return 'networks';
-  if (item.namespace === 'scenarios') return 'studio';
+  if (item.namespace === 'school' || item.namespace === 'thesis' || item.namespace === 'scenarios') return 'school';
   if (item.namespace === 'fnftp') return 'fnftp';
   return 'baseline';
 }
 
-function getEffectiveTitle(item) {
-  return workingConfig.dataOverrides?.[item.id]?.title || item.title;
+function getEffectiveSchoolSubtype(item) {
+  const ov = workingConfig.dataOverrides?.[item.id] || {};
+  if (ov.subtype && ov.subtype !== 'auto') return ov.subtype;
+  const hay = `${item.namespace || ''} ${item.url || ''} ${item.id || ''}`.toLowerCase();
+  if (hay.includes('thesis')) return 'thesis';
+  if (hay.includes('studio') || hay.includes('scenarios')) return 'studio';
+  return 'studio';
 }
 
-function getEffectiveViewType(item) {
-  return workingConfig.dataOverrides?.[item.id]?.viewType || item.viewType || 'axo';
-}
+function getEffectiveTitle(item) { return workingConfig.dataOverrides?.[item.id]?.title || item.title; }
+function getEffectiveViewType(item) { return workingConfig.dataOverrides?.[item.id]?.viewType || item.viewType || 'axo'; }
 
 function buildMarkerCamera(center, viewType, modeKey) {
   const preset = VIEW_PRESETS[viewType] || VIEW_PRESETS.axo;
@@ -965,7 +714,8 @@ function buildMarkerCamera(center, viewType, modeKey) {
 function rebuildDynamicCollections() {
   lensCollections.place = [PLACE_DUMMY_GEOJSON];
   lensCollections.networks = [];
-  lensCollections.studio = [STUDIO_DUMMY_GEOJSON];
+  lensCollections.school = [];
+  schoolThesisCollections.length = 0;
   fnftpCollections.length = 0;
 
   for (const { item, geojson } of repoGeojsonItems) {
@@ -974,8 +724,11 @@ function rebuildDynamicCollections() {
     const title = getEffectiveTitle(item);
     if (target === 'place') lensCollections.place.push(geojson);
     else if (target === 'networks') lensCollections.networks.push(geojson);
-    else if (target === 'studio') lensCollections.studio.push(geojson);
-    else if (target === 'fnftp') fnftpCollections.push(geojson);
+    else if (target === 'school') {
+      const subtype = getEffectiveSchoolSubtype(item);
+      if (subtype === 'thesis') schoolThesisCollections.push(geojson);
+      else lensCollections.school.push(geojson);
+    } else if (target === 'fnftp') fnftpCollections.push(geojson);
     else {
       addStyledGeoJson(item.id, title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
       if (!baselineIds.includes(item.id)) baselineIds.push(item.id);
@@ -985,32 +738,25 @@ function rebuildDynamicCollections() {
   for (const { item } of repoPointCloudItems) {
     const target = getEffectiveTarget(item);
     if (target !== 'place' || !item.anchor) continue;
-    const title = getEffectiveTitle(item);
-    const viewType = getEffectiveViewType(item);
+    const title = getEffectiveTitle(item), viewType = getEffectiveViewType(item);
     const coord = [Number(item.anchor.longitude), Number(item.anchor.latitude)];
-
     lensCollections.place.push({
       type: 'FeatureCollection',
       features: [{
         type: 'Feature',
         properties: {
-          name: title,
-          description: `Point Cloud (${viewType.toUpperCase()})`,
+          name: title, description: `Point Cloud (${viewType.toUpperCase()})`,
           _color: workingConfig.dataOverrides?.[item.id]?.color || item.color || '#7c3aed',
-          _viewType: viewType,
-          _pointCloudId: item.id,
-          _cam: buildMarkerCamera(coord, viewType, 'place')
+          _viewType: viewType, _pointCloudId: item.id, _cam: buildMarkerCamera(coord, viewType, 'place')
         },
-        geometry: {
-          type: 'Point',
-          coordinates: coord
-        }
+        geometry: { type: 'Point', coordinates: coord }
       }]
     });
   }
 
   renderBaselineOrbit();
   renderLensFeatures();
+  renderSchoolThesisPoints();
   renderFnftpPoints();
   syncBaselineLensVisibility();
   syncDeckPointClouds();
@@ -1030,11 +776,7 @@ function renderBaselineOrbit() {
     const subBtn = document.createElement('button');
     subBtn.className = `sub-orb ${info.visible ? 'on' : ''}`;
     subBtn.textContent = info.title;
-    subBtn.addEventListener('click', () => {
-      const nextVis = !info.visible;
-      setGeoLayerVisibility(id, nextVis);
-      subBtn.classList.toggle('on', nextVis);
-    });
+    subBtn.addEventListener('click', () => { const nextVis = !info.visible; setGeoLayerVisibility(id, nextVis); subBtn.classList.toggle('on', nextVis); });
     const badge = document.createElement('span');
     badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${info.title}`;
     badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', id); });
@@ -1050,19 +792,9 @@ async function loadRepoLayers() {
 
   try {
     const res = await fetch(`./data/layers.json?v=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) {
-      listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Could not load layers.json (${res.status}). Run .\\push.</span>`;
-      repoDataLoaded = true;
-      rebuildDynamicCollections();
-      return;
-    }
+    if (!res.ok) { listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Could not load layers.json (${res.status}). Run .\\push.</span>`; repoDataLoaded = true; rebuildDynamicCollections(); return; }
     const registry = await res.json();
-    if (!Array.isArray(registry)) {
-      listEl.innerHTML = '<span style="color:#dc2626;font-size:11px;">layers.json is not an array.</span>';
-      repoDataLoaded = true;
-      rebuildDynamicCollections();
-      return;
-    }
+    if (!Array.isArray(registry)) { listEl.innerHTML = '<span style="color:#dc2626;font-size:11px;">layers.json is not an array.</span>'; repoDataLoaded = true; rebuildDynamicCollections(); return; }
 
     for (const item of registry) {
       if (!item || !item.url) continue;
@@ -1070,35 +802,25 @@ async function loadRepoLayers() {
         try {
           const pRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
           if (!pRes.ok) throw new Error(`Point cloud missing (${pRes.status})`);
-          const buf = await pRes.arrayBuffer();
-          const parsedCloud = parsePlyBuffer(buf);
+          const parsedCloud = parsePlyBuffer(await pRes.arrayBuffer());
           if (!parsedCloud || !parsedCloud.count) throw new Error('Could not parse PLY vertices');
           if (!item.anchor) throw new Error('Missing georeference anchor (.rsinfo / shift)');
           if (!pointCloudRevealedByClick.has(item.id)) pointCloudRevealedByClick.set(item.id, false);
           repoPointCloudItems.push({ item, parsedCloud });
-        } catch (err) {
-          repoPointCloudItems.push({ item, parsedCloud: null, error: err.message });
-        }
+        } catch (err) { repoPointCloudItems.push({ item, parsedCloud: null, error: err.message }); }
         continue;
       }
-
       if (item.format === 'geojson') {
         try {
           const gRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
           if (!gRes.ok) throw new Error(`File missing (${gRes.status})`);
           const geojson = await gRes.json();
           const coord = getFirstCoord(geojson);
-          if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) {
-            repoGeojsonItems.push({ item, geojson: null, error: 'Wrong CRS (export as EPSG:4326)' });
-            continue;
-          }
+          if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) { repoGeojsonItems.push({ item, geojson: null, error: 'Wrong CRS (export as EPSG:4326)' }); continue; }
           repoGeojsonItems.push({ item, geojson, coord });
-        } catch (err) {
-          repoGeojsonItems.push({ item, geojson: null, error: err.message || 'Could not load GeoJSON' });
-        }
+        } catch (err) { repoGeojsonItems.push({ item, geojson: null, error: err.message || 'Could not load GeoJSON' }); }
       }
     }
-
     repoDataLoaded = true;
     rebuildDynamicCollections();
   } catch (err) {
@@ -1109,16 +831,9 @@ async function loadRepoLayers() {
 }
 
 // =========================================================
-// 6. UNIFIED DISCOVERY LENS (Place, Networks, Studio) + FNFTP
+// 6. UNIFIED DISCOVERY LENS (Place, Networks, School) + FNFTP
 // =========================================================
-const state = {
-  viewMode: 'axo',
-  showBaseline: true,
-  lensMode: null,
-  activePointKey: null,
-  mouseX: -999,
-  mouseY: -999
-};
+const state = { viewMode: 'axo', showBaseline: true, lensMode: null, activePointKey: null, mouseX: -999, mouseY: -999 };
 
 function forwardWheelToMap(el) {
   el.addEventListener('wheel', ev => {
@@ -1133,93 +848,16 @@ function forwardWheelToMap(el) {
 const lensSvg = document.getElementById('lens-svg');
 const lensPointsOverlay = document.getElementById('lens-points-overlay');
 const fnftpOverlay = document.getElementById('fnftp-overlay');
+const thesisOverlay = document.getElementById('thesis-overlay');
+const thesisLegendEl = document.getElementById('thesis-legend');
 const lensEl = document.getElementById('place-lens');
 const lensHint = document.getElementById('lens-hint');
 
-let lensPointEntries = [];
-let fnftpEntries = [];
-
+let lensPointEntries = [], fnftpEntries = [], thesisEntries = [];
 forwardWheelToMap(lensSvg);
 
 function ringToPath(ring) {
-  return ring.map((c, idx) => {
-    const pt = map.project(c);
-    return `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-  }).join(' ');
-}
-
-// ---------- Network links between Networks-layer markers ----------
-// Topology is computed in lon/lat space (stable under pan/zoom) and cached; the lens SVG is already
-// clipped to the lens circle, so the links only ever appear inside the lens.
-let netEdgeCache = { key: '', edges: [] };
-
-function buildNetworkEdges(pts, mode, k, maxKm) {
-  const n = pts.length;
-  if (n < 2) return [];
-  const key = `${mode}|${k}|${maxKm}|${n}|${pts[0]}|${pts[n - 1]}`;
-  if (netEdgeCache.key === key) return netEdgeCache.edges;
-
-  const lat0 = pts.reduce((a, p) => a + p[1], 0) / n;
-  const cx = Math.cos(lat0 * Math.PI / 180);
-  const P = pts.map(p => [p[0] * cx, p[1]]);
-  const dist = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
-  const maxDeg = Number(maxKm) > 0 ? Number(maxKm) / 111.32 : Infinity;
-  const seen = new Set();
-  const edges = [];
-  const add = (i, j) => {
-    if (i === j || dist(i, j) > maxDeg) return;
-    const a = Math.min(i, j), b = Math.max(i, j), id = a * n + b;
-    if (seen.has(id)) return;
-    seen.add(id); edges.push([a, b]);
-  };
-
-  let useMode = mode;
-  if (useMode === 'all' && n * (n - 1) / 2 > 3000) useMode = 'nearest';
-
-  if (useMode === 'all') {
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) add(i, j);
-  } else if (useMode === 'mst') {
-    const inTree = new Array(n).fill(false), best = new Array(n).fill(Infinity), from = new Array(n).fill(-1);
-    best[0] = 0;
-    for (let it = 0; it < n; it++) {
-      let u = -1;
-      for (let i = 0; i < n; i++) if (!inTree[i] && (u === -1 || best[i] < best[u])) u = i;
-      inTree[u] = true;
-      if (from[u] >= 0) add(from[u], u);
-      for (let v = 0; v < n; v++) if (!inTree[v]) { const d = dist(u, v); if (d < best[v]) { best[v] = d; from[v] = u; } }
-    }
-  } else {
-    const kk = Math.max(1, Math.round(Number(k) || 2));
-    for (let i = 0; i < n; i++) {
-      const order = [];
-      for (let j = 0; j < n; j++) if (j !== i) order.push([dist(i, j), j]);
-      order.sort((a, b) => a[0] - b[0]);
-      order.slice(0, kk).forEach(([, j]) => add(i, j));
-    }
-  }
-  netEdgeCache = { key, edges };
-  return edges;
-}
-
-function drawNetworkLinks(svg, pts, style, zScale) {
-  if (!style.netLinks || pts.length < 2) return;
-  const edges = buildNetworkEdges(pts, style.netMode || 'nearest', style.netK, style.netMaxKm);
-  if (!edges.length) return;
-  const proj = pts.map(c => map.project(c));
-  const d = edges.map(([a, b]) =>
-    `M${proj[a].x.toFixed(1)},${proj[a].y.toFixed(1)}L${proj[b].x.toFixed(1)},${proj[b].y.toFixed(1)}`).join('');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('class', 'lens-net-links');
-  path.setAttribute('d', d);
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', style.netColor || style.lineColor);
-  path.setAttribute('stroke-width', String(Math.max(0.6, Number(style.netWidth ?? 1.2) * zScale)));
-  path.setAttribute('stroke-opacity', String(style.netOpacity ?? 0.6));
-  path.setAttribute('stroke-linecap', 'round');
-  const dash = style.netDash === 'dashed' ? '6 4' : style.netDash === 'dotted' ? '1.5 4' : '';
-  if (dash) path.setAttribute('stroke-dasharray', dash);
-  path.style.pointerEvents = 'none';
-  svg.appendChild(path);
+  return ring.map((c, idx) => { const pt = map.project(c); return `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`; }).join(' ');
 }
 
 function renderLensFeatures() {
@@ -1228,112 +866,72 @@ function renderLensFeatures() {
   lensPointEntries = [];
   hideAttrTooltip();
 
-  if (!['place', 'networks', 'studio'].includes(state.lensMode)) {
+  if (!['place', 'networks', 'school'].includes(state.lensMode)) {
     lensSvg.style.display = 'none';
     updateLens();
     return;
   }
 
-  lensSvg.style.display = 'block';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
   const mode = state.lensMode;
   const style = lensLayerStyles[mode];
   const collections = lensCollections[mode] || [];
+  lensSvg.style.display = collections.length ? 'block' : 'none';
+  if (!collections.length) { updateLens(); return; }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const zScale = getZoomScale();
   const scaledLineW = Math.max(0.8, Number(style.lineWidth) * zScale);
   const dashAttr = style.lineDash === 'dashed' ? '8 5' : style.lineDash === 'dotted' ? '2 5' : '';
   let idxCounter = 0;
-  const netPts = [];
-  // Representative anchor for linking: the point itself, or the centre of a polygon / line.
-  const addNetAnchor = (coords) => {
-    if (mode !== 'networks' || !coords || !coords.length) return;
-    let sx = 0, sy = 0, n = 0;
-    coords.forEach(c => { if (Number.isFinite(c[0]) && Number.isFinite(c[1])) { sx += c[0]; sy += c[1]; n++; } });
-    if (n) netPts.push([sx / n, sy / n]);
-  };
 
-  const processFeature = (feat) => {
+  const processFeature = feat => {
     if (!feat) return;
     if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
-    const g = feat.type === 'Feature' ? feat.geometry : feat;
-    const props = feat.properties || {};
+    const g = feat.type === 'Feature' ? feat.geometry : feat, props = feat.properties || {};
     if (!g) return;
 
-    const drawPolygon = (rings) => {
-      addNetAnchor(rings[0]);
+    const drawPolygon = rings => {
       const p = document.createElementNS(SVG_NS, 'path');
       p.setAttribute('class', 'lens-poly');
       p.setAttribute('d', rings.map(r => ringToPath(r) + ' Z').join(' '));
-      p.setAttribute('fill', style.fillColor);
-      p.setAttribute('fill-opacity', String(style.fillOpacity));
-      p.setAttribute('stroke', style.lineColor);
-      p.setAttribute('stroke-width', String(scaledLineW));
-      p.setAttribute('stroke-opacity', String(style.lineOpacity));
+      p.setAttribute('fill', style.fillColor); p.setAttribute('fill-opacity', String(style.fillOpacity));
+      p.setAttribute('stroke', style.lineColor); p.setAttribute('stroke-width', String(scaledLineW)); p.setAttribute('stroke-opacity', String(style.lineOpacity));
       if (dashAttr) p.setAttribute('stroke-dasharray', dashAttr);
       lensSvg.appendChild(p);
     };
 
-    const drawLine = (coords) => {
-      addNetAnchor(coords);
+    const drawLine = coords => {
       const d = ringToPath(coords);
       const grp = document.createElementNS(SVG_NS, 'g');
-      grp.setAttribute('class', 'lens-line-group');
-      grp.style.setProperty('--line-w', `${scaledLineW}px`);
-
-      const casing = document.createElementNS(SVG_NS, 'path');
-      casing.setAttribute('class', 'lens-line-casing');
-      casing.setAttribute('d', d);
-      casing.setAttribute('stroke-width', String(scaledLineW + 4));
-
-      const main = document.createElementNS(SVG_NS, 'path');
-      main.setAttribute('class', 'lens-line-main');
-      main.setAttribute('d', d);
-      main.setAttribute('stroke', style.lineColor);
-      main.setAttribute('stroke-width', String(scaledLineW));
-      main.setAttribute('stroke-opacity', String(style.lineOpacity));
+      grp.setAttribute('class', 'lens-line-group'); grp.style.setProperty('--line-w', `${scaledLineW}px`);
+      const casing = document.createElementNS(SVG_NS, 'path'); casing.setAttribute('class', 'lens-line-casing'); casing.setAttribute('d', d); casing.setAttribute('stroke-width', String(scaledLineW + 4));
+      const main = document.createElementNS(SVG_NS, 'path'); main.setAttribute('class', 'lens-line-main'); main.setAttribute('d', d); main.setAttribute('stroke', style.lineColor); main.setAttribute('stroke-width', String(scaledLineW)); main.setAttribute('stroke-opacity', String(style.lineOpacity));
       if (dashAttr) main.setAttribute('stroke-dasharray', dashAttr);
-
-      const hit = document.createElementNS(SVG_NS, 'path');
-      hit.setAttribute('class', 'lens-line-hit');
-      hit.setAttribute('d', d);
-
+      const hit = document.createElementNS(SVG_NS, 'path'); hit.setAttribute('class', 'lens-line-hit'); hit.setAttribute('d', d);
       grp.append(casing, main, hit);
       lensSvg.appendChild(grp);
     };
 
-    const drawPoint = (coord) => {
+    const drawPoint = coord => {
       const key = `${mode}-${idxCounter++}`;
-      if (mode === 'networks') netPts.push(coord);
       const el = document.createElement('div');
       el.className = 'place-node';
       el.style.setProperty('--p-color', props._color || style.pointColor);
       el.style.setProperty('--pt-scale', String(style.pointScale ?? 1.0));
-
-      const lblField = style.labelField;
-      const lblText = lblField && props[lblField] != null ? String(props[lblField]) : '';
-      const subText = mode === 'place' || mode === 'studio' ? (props.description || '') : '';
-
-      const ring = document.createElement('div');
-      ring.className = 'place-ring';
-      ring.innerHTML = '<div class="place-core"></div>';
+      const lblField = style.labelField, lblText = lblField && props[lblField] != null ? String(props[lblField]) : '';
+      const subText = mode === 'place' || mode === 'school' ? (props.description || '') : '';
+      const ring = document.createElement('div'); ring.className = 'place-ring'; ring.innerHTML = '<div class="place-core"></div>';
       el.appendChild(ring);
-
       if (lblText) {
-        const card = document.createElement('div');
-        card.className = 'place-card';
+        const card = document.createElement('div'); card.className = 'place-card';
         applyTooltipBoxStyle(card, style);
         card.innerHTML = `${lblText}${subText ? `<small>${subText}</small>` : ''}`;
         el.appendChild(card);
       }
-
       el.addEventListener('click', ev => {
         ev.stopPropagation();
         state.activePointKey = key;
-
-        if (props._pointCloudId) {
-          pointCloudRevealedByClick.set(props._pointCloudId, true);
-        }
-
+        if (props._pointCloudId) pointCloudRevealedByClick.set(props._pointCloudId, true);
         const vType = props._viewType || state.viewMode || 'axo';
         const baseCam = props._cam || { center: [coord[0], coord[1]], ...(VIEW_PRESETS[vType] || VIEW_PRESETS.axo) };
         const finalCam = {
@@ -1342,18 +940,13 @@ function renderLensFeatures() {
           pitch: style.clickPitch != null && style.clickPitch !== '' ? Number(style.clickPitch) : baseCam.pitch,
           bearing: style.clickBearing != null && style.clickBearing !== '' ? Number(style.clickBearing) : baseCam.bearing
         };
-
         setViewMode(vType, finalCam);
         syncDeckPointClouds();
         renderDataCentreList();
         updateLens();
       });
-
-      el.addEventListener('mousemove', ev => {
-        if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style, key);
-      });
+      el.addEventListener('mousemove', ev => { if (style.showTooltip) showAttrTooltip(ev.clientX, ev.clientY, props, style, key); });
       el.addEventListener('mouseleave', hideAttrTooltip);
-
       forwardWheelToMap(el);
       lensPointsOverlay.appendChild(el);
       lensPointEntries.push({ key, coords: coord, el });
@@ -1368,25 +961,127 @@ function renderLensFeatures() {
   };
 
   collections.forEach(processFeature);
-  if (mode === 'networks') drawNetworkLinks(lensSvg, netPts, style, zScale);
+  updateLens();
+}
+
+// School -> Thesis Subtype Renderer (Translucent Category Pulses + Radial Lens Satellites)
+function renderThesisLegend() {
+  if (state.lensMode !== 'school' || !thesisEntries.length) {
+    thesisLegendEl.classList.remove('show');
+    return;
+  }
+  const counts = new Map();
+  thesisEntries.forEach(e => counts.set(e.meta.theme.id, (counts.get(e.meta.theme.id) || 0) + 1));
+  thesisLegendEl.innerHTML = '<div class="legend-title">School · Thesis Themes</div>';
+  const allThemes = [...THESIS_THEMES, THESIS_FALLBACK].filter(t => counts.has(t.id));
+
+  allThemes.forEach(theme => {
+    const row = document.createElement('div');
+    row.className = `legend-item ${activeThesisCategoryFilter === theme.id ? 'selected' : ''}`;
+    row.innerHTML = `<span class="legend-swatch" style="background:${theme.color}"></span><span>${theme.label} (${counts.get(theme.id)})</span>`;
+    row.addEventListener('click', () => {
+      activeThesisCategoryFilter = activeThesisCategoryFilter === theme.id ? null : theme.id;
+      thesisEntries.forEach(({ el, meta }) => el.classList.toggle('dimmed', Boolean(activeThesisCategoryFilter && meta.theme.id !== activeThesisCategoryFilter)));
+      renderThesisLegend();
+    });
+    thesisLegendEl.appendChild(row);
+  });
+  thesisLegendEl.classList.toggle('show', allThemes.length > 0);
+}
+
+function renderSchoolThesisPoints() {
+  thesisOverlay.innerHTML = '';
+  thesisEntries = [];
+  if (state.lensMode !== 'school') { thesisLegendEl.classList.remove('show'); return; }
+
+  const style = lensLayerStyles.school;
+  const spread = Number(style.thesisRadialSpread ?? 78);
+  const baseDur = Number(style.thesisPulseSpeed ?? 3.2);
+  let idx = 0;
+
+  const processFeature = feat => {
+    if (!feat) return;
+    if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
+    const g = feat.type === 'Feature' ? feat.geometry : feat, props = feat.properties || {};
+    if (!g) return;
+
+    const addThesisNode = coord => {
+      const key = `thesis-${idx++}`;
+      const meta = resolveThesisMeta(props);
+      const el = document.createElement('div');
+      el.className = `thesis-node ${meta.theme.id === 'unclassified' ? 'unclassified' : ''}`;
+      el.style.setProperty('--t-color', meta.theme.color);
+      el.style.setProperty('--t-size', `${style.thesisDotSize ?? 18}px`);
+      el.style.setProperty('--t-opacity', String(style.thesisOpacity ?? 0.58));
+      el.style.setProperty('--t-radial', `${spread}px`);
+      el.style.setProperty('--pulse-delay', `${-(Math.random() * baseDur).toFixed(2)}s`);
+      el.style.setProperty('--pulse-dur', `${(baseDur * (0.8 + Math.random() * 0.45)).toFixed(2)}s`);
+
+      const halo = document.createElement('div'); halo.className = 'thesis-halo';
+      const orb = document.createElement('div'); orb.className = 'thesis-orb';
+      el.append(halo, orb);
+
+      const petalsData = [
+        { text: meta.topic, cls: 'petal-topic', angle: -90, delay: 0 },
+        { text: meta.student, cls: 'petal-student', angle: -15, delay: 55 },
+        { text: `${meta.rawCategory}${meta.inferred ? ' *' : ''}`, cls: 'petal-cat', angle: 165, delay: 110 },
+        { text: meta.location || 'Click for brief', cls: 'petal-loc', angle: 35, delay: 160 }
+      ];
+      petalsData.forEach(p => {
+        const rad = (p.angle * Math.PI) / 180;
+        const petal = document.createElement('div');
+        petal.className = `thesis-petal ${p.cls}`;
+        petal.textContent = p.text;
+        petal.style.setProperty('--dx', `${(Math.cos(rad) * spread).toFixed(1)}px`);
+        petal.style.setProperty('--dy', `${(Math.sin(rad) * spread).toFixed(1)}px`);
+        petal.style.setProperty('--petal-delay', `${p.delay}ms`);
+        el.appendChild(petal);
+      });
+
+      const detail = document.createElement('div');
+      detail.className = 'thesis-detail';
+      applyTooltipBoxStyle(detail, style);
+      detail.innerHTML = `
+        <div style="font-weight:700;margin-bottom:3px;">${meta.topic}</div>
+        <div style="font-size:0.9em;opacity:0.8;margin-bottom:5px;">${meta.student}${meta.location ? ` · ${meta.location}` : ''}</div>
+        <div style="font-size:0.92em;line-height:1.45;">${meta.description || 'No description provided.'}</div>
+      `;
+      el.appendChild(detail);
+
+      el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        state.activePointKey = state.activePointKey === key ? null : key;
+        if (state.activePointKey === key) map.flyTo({ ...buildMarkerCamera(coord, state.viewMode || 'axo', 'school'), duration: 950 });
+        updateLens();
+      });
+
+      forwardWheelToMap(el);
+      thesisOverlay.appendChild(el);
+      thesisEntries.push({ key, coords: coord, el, meta });
+    };
+
+    if (g.type === 'Point') addThesisNode(g.coordinates);
+    else if (g.type === 'MultiPoint') g.coordinates.forEach(addThesisNode);
+  };
+
+  schoolThesisCollections.forEach(processFeature);
+  renderThesisLegend();
   updateLens();
 }
 
 function renderFnftpPoints() {
   fnftpOverlay.innerHTML = '';
   fnftpEntries = [];
-
   if (state.lensMode !== 'fnftp') return;
   const style = lensLayerStyles.fnftp;
 
-  const processFeature = (feat) => {
+  const processFeature = feat => {
     if (!feat) return;
     if (feat.type === 'FeatureCollection') { (feat.features || []).forEach(processFeature); return; }
-    const g = feat.type === 'Feature' ? feat.geometry : feat;
-    const props = feat.properties || {};
+    const g = feat.type === 'Feature' ? feat.geometry : feat, props = feat.properties || {};
     if (!g) return;
 
-    const addDot = (coord) => {
+    const addDot = coord => {
       const el = document.createElement('div');
       el.className = 'fnftp-node';
       el.style.setProperty('--fnftp-c', style.pointColor);
@@ -1394,22 +1089,13 @@ function renderFnftpPoints() {
       el.style.setProperty('--dot-opacity', String(style.pointOpacity ?? 0.95));
       el.style.setProperty('--pulse-delay', `${-(Math.random() * 2.8).toFixed(2)}s`);
       el.style.setProperty('--pulse-dur', `${(2.0 + Math.random() * 1.2).toFixed(2)}s`);
+      const dot = document.createElement('div'); dot.className = 'fnftp-dot'; el.appendChild(dot);
 
-      const dot = document.createElement('div');
-      dot.className = 'fnftp-dot';
-      el.appendChild(dot);
-
-      const titleField = style.labelField || 'name';
-      const titleVal = props[titleField] || props.name || 'FNFTP Point';
+      const titleField = style.labelField || 'name', titleVal = props[titleField] || props.name || 'FNFTP Point';
       const attrHtml = style.showTooltip
-        ? (style.tooltipFields || ['name', 'description'])
-            .filter(k => k !== titleField && props[k] != null && String(props[k]).trim() !== '')
-            .map(k => `<div class="fn-attr"><strong>${k}:</strong> ${props[k]}</div>`)
-            .join('')
+        ? (style.tooltipFields || ['name', 'description']).filter(k => k !== titleField && props[k] != null && String(props[k]).trim() !== '').map(k => `<div class="fn-attr"><strong>${k}:</strong> ${props[k]}</div>`).join('')
         : '';
-
-      const card = document.createElement('div');
-      card.className = 'fnftp-card';
+      const card = document.createElement('div'); card.className = 'fnftp-card';
       applyTooltipBoxStyle(card, style);
       card.innerHTML = `${style.labelField ? `<div class="fn-title">${titleVal}</div>` : ''}${attrHtml}`;
       el.appendChild(card);
@@ -1431,45 +1117,34 @@ function updateLens() {
   const active = state.lensMode !== null;
   lensEl.style.display = active ? 'block' : 'none';
   if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
-  setLensHole(state.mouseX, state.mouseY, active);
 
   if (state.lensMode === 'fnftp') {
     lensSvg.style.display = 'none';
     let found = false;
     const delayMs = Math.max(0, Number(lensLayerStyles.fnftp.ttDelay ?? 1.0) * 1000);
-
     fnftpEntries.forEach(({ coords, el }) => {
       const pt = map.project(coords);
       el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
       const inside = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY) < ATLAS_TUNING.lensRadiusPx;
       if (inside) found = true;
-
-      if (!inside) {
-        clearTimeout(el._fnftpTimer);
-        el._fnftpTimer = null;
-        el.classList.remove('lensed');
-      } else if (!el.classList.contains('lensed') && !el._fnftpTimer) {
-        if (delayMs === 0) {
-          el.classList.add('lensed');
-        } else {
-          el._fnftpTimer = setTimeout(() => {
-            el._fnftpTimer = null;
-            el.classList.add('lensed');
-          }, delayMs);
-        }
+      if (!inside) { clearTimeout(el._fnftpTimer); el._fnftpTimer = null; el.classList.remove('lensed'); }
+      else if (!el.classList.contains('lensed') && !el._fnftpTimer) {
+        if (delayMs === 0) el.classList.add('lensed');
+        else el._fnftpTimer = setTimeout(() => { el._fnftpTimer = null; el.classList.add('lensed'); }, delayMs);
       }
     });
-
-    lensEl.classList.toggle('locked', found);
-    lensEl.classList.remove('warm');
+    lensEl.classList.toggle('locked', found); lensEl.classList.remove('warm');
     lensHint.textContent = fnftpEntries.length ? 'Hover FNFTP points with lens' : 'Drop GeoJSONs in data/fnftp/';
     return;
   }
 
-  if (['place', 'networks', 'studio'].includes(state.lensMode)) {
-    lensSvg.style.display = 'block';
-    lensSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
-    lensSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+  if (['place', 'networks', 'school'].includes(state.lensMode)) {
+    const hasSvgContent = lensCollections[state.lensMode]?.length > 0;
+    lensSvg.style.display = hasSvgContent ? 'block' : 'none';
+    if (hasSvgContent) {
+      lensSvg.style.clipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+      lensSvg.style.webkitClipPath = `circle(${ATLAS_TUNING.lensRadiusPx}px at ${state.mouseX}px ${state.mouseY}px)`;
+    }
 
     let closestDist = Infinity, foundInside = false;
     lensPointEntries.forEach(({ key, coords, el }) => {
@@ -1479,23 +1154,36 @@ function updateLens() {
       el.classList.toggle('is-active', isActive);
       const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
       if (dist < closestDist) closestDist = dist;
-      if (dist < ATLAS_TUNING.lensRadiusPx || isActive) {
-        el.classList.add('revealed');
-        if (dist < ATLAS_TUNING.lensRadiusPx) foundInside = true;
-      } else el.classList.remove('revealed');
+      if (dist < ATLAS_TUNING.lensRadiusPx || isActive) { el.classList.add('revealed'); if (dist < ATLAS_TUNING.lensRadiusPx) foundInside = true; }
+      else el.classList.remove('revealed');
     });
+
+    if (state.lensMode === 'school') {
+      thesisEntries.forEach(({ key, coords, el }) => {
+        const pt = map.project(coords);
+        el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
+        const isActive = state.activePointKey === key;
+        el.classList.toggle('is-active', isActive);
+        const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
+        if (dist < closestDist) closestDist = dist;
+        const inside = dist < ATLAS_TUNING.lensRadiusPx;
+        el.classList.toggle('lensed', inside);
+        if (inside) foundInside = true;
+      });
+    }
 
     lensEl.classList.toggle('locked', foundInside);
     lensEl.classList.toggle('warm', !foundInside && closestDist < 260);
-    lensHint.textContent = foundInside ? 'Hover & click to explore' : `Sweep to reveal ${state.lensMode}`;
+    lensHint.textContent = foundInside
+      ? (state.lensMode === 'school' ? 'Click node for full brief' : 'Hover & click to explore')
+      : `Sweep to reveal ${state.lensMode}`;
   } else {
     lensSvg.style.display = 'none';
   }
 }
 
 window.addEventListener('mousemove', e => {
-  state.mouseX = e.clientX;
-  state.mouseY = e.clientY;
+  state.mouseX = e.clientX; state.mouseY = e.clientY;
   if (state.lensMode) updateLens();
   syncBaselineLensVisibility();
 });
@@ -1503,6 +1191,7 @@ window.addEventListener('mousemove', e => {
 map.on('move', () => {
   syncZoomScale();
   if (state.lensMode === 'fnftp') updateLens();
+  else if (state.lensMode === 'school') { renderLensFeatures(); updateLens(); }
   else if (state.lensMode) renderLensFeatures();
   syncBaselineLensVisibility();
   syncDeckPointClouds();
@@ -1520,7 +1209,6 @@ function renderDataCentreList() {
     ...repoPointCloudItems.map(e => ({ ...e, kind: 'pointcloud' })),
     ...repoGeojsonItems.map(e => ({ ...e, kind: 'geojson' }))
   ];
-
   if (!allEntries.length) {
     listEl.innerHTML = '<span style="color:#64748b;font-size:11px;">No files indexed yet. Drop files into data/ folders and run .\\push.</span>';
     return;
@@ -1531,99 +1219,51 @@ function renderDataCentreList() {
     const ov = workingConfig.dataOverrides[item.id] || {};
     const title = ov.title ?? item.title;
     const target = getEffectiveTarget(item);
+    const subtype = ov.subtype || 'auto';
     const viewType = getEffectiveViewType(item);
 
-    const card = document.createElement('div');
-    card.className = 'dc-card';
-
-    const top = document.createElement('div');
-    top.className = 'dc-top';
-    top.innerHTML = `
-      <div>
-        <strong>${title}</strong>
-        <div class="dc-meta">Folder: <code>${item.namespace}</code> · Type: <code>${kind}</code>${item.anchor ? ` · [${item.anchor.longitude}, ${item.anchor.latitude}]` : ''}</div>
-        ${error ? `<div style="color:#dc2626;font-size:10px;">${error}</div>` : ''}
-      </div>
-    `;
-    card.appendChild(top);
+    const card = document.createElement('div'); card.className = 'dc-card';
+    card.innerHTML = `<div class="dc-top"><div><strong>${title}</strong><div class="dc-meta">Folder: <code>${item.namespace}</code> · Type: <code>${kind}</code>${target === 'school' ? ` · Subtype: <code>${getEffectiveSchoolSubtype(item)}</code>` : ''}</div>${error ? `<div style="color:#dc2626;font-size:10px;">${error}</div>` : ''}</div></div>`;
 
     const titleInput = document.createElement('input');
-    titleInput.value = title;
-    titleInput.placeholder = 'Layer / Marker Title';
-    titleInput.addEventListener('change', e => {
-      workingConfig.dataOverrides[item.id] = { ...ov, title: e.target.value.trim() || item.title };
-      hasUnsavedChanges = true;
-      rebuildDynamicCollections();
-    });
+    titleInput.value = title; titleInput.placeholder = 'Layer / Marker Title';
+    titleInput.addEventListener('change', e => { workingConfig.dataOverrides[item.id] = { ...ov, title: e.target.value.trim() || item.title }; hasUnsavedChanges = true; rebuildDynamicCollections(); });
 
-    const controls = document.createElement('div');
-    controls.className = 'dc-controls';
-
+    const controls = document.createElement('div'); controls.className = 'dc-controls';
     const targetSel = document.createElement('select');
-    targetSel.innerHTML = ['baseline', 'place', 'networks', 'studio', 'fnftp']
-      .map(t => `<option value="${t}" ${target === t ? 'selected' : ''}>Button: ${t}</option>`)
-      .join('');
-    targetSel.addEventListener('change', e => {
-      workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], target: e.target.value };
-      hasUnsavedChanges = true;
-      rebuildDynamicCollections();
-    });
+    targetSel.innerHTML = ['baseline', 'place', 'networks', 'school', 'fnftp'].map(t => `<option value="${t}" ${target === t ? 'selected' : ''}>Button: ${t}</option>`).join('');
+    targetSel.addEventListener('change', e => { workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], target: e.target.value }; hasUnsavedChanges = true; rebuildDynamicCollections(); });
 
-    const viewSel = document.createElement('select');
-    viewSel.innerHTML = ['axo', 'ortho', 'perspective']
-      .map(v => `<option value="${v}" ${viewType === v ? 'selected' : ''}>View: ${v}</option>`)
-      .join('');
-    viewSel.addEventListener('change', e => {
-      workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], viewType: e.target.value };
-      hasUnsavedChanges = true;
-      rebuildDynamicCollections();
-    });
+    const secondSel = document.createElement('select');
+    if (target === 'school') {
+      secondSel.innerHTML = ['auto', 'thesis', 'studio'].map(st => `<option value="${st}" ${subtype === st ? 'selected' : ''}>Subtype: ${st}</option>`).join('');
+      secondSel.addEventListener('change', e => { workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], subtype: e.target.value }; hasUnsavedChanges = true; rebuildDynamicCollections(); });
+    } else {
+      secondSel.innerHTML = ['axo', 'ortho', 'perspective'].map(v => `<option value="${v}" ${viewType === v ? 'selected' : ''}>View: ${v}</option>`).join('');
+      secondSel.addEventListener('change', e => { workingConfig.dataOverrides[item.id] = { ...workingConfig.dataOverrides[item.id], viewType: e.target.value }; hasUnsavedChanges = true; rebuildDynamicCollections(); });
+    }
+    controls.append(targetSel, secondSel);
 
-    controls.append(targetSel, viewSel);
-
-    const actions = document.createElement('div');
-    actions.className = 'dc-actions';
-
+    const actions = document.createElement('div'); actions.className = 'dc-actions';
     if (kind === 'pointcloud' && item.anchor) {
       const isOn = Boolean(pointCloudRevealedByClick.get(item.id));
-      const visBtn = document.createElement('button');
-      visBtn.className = `mini-btn ${isOn ? 'on' : ''}`;
-      visBtn.textContent = isOn ? 'Cloud: ON' : 'Cloud: OFF';
-      visBtn.addEventListener('click', () => {
-        pointCloudRevealedByClick.set(item.id, !isOn);
-        syncDeckPointClouds();
-        renderDataCentreList();
-      });
-      actions.appendChild(visBtn);
-
-      const flyBtn = document.createElement('button');
-      flyBtn.className = 'mini-btn';
-      flyBtn.textContent = 'Show & Fly';
-      flyBtn.addEventListener('click', () => {
-        pointCloudRevealedByClick.set(item.id, true);
-        const cam = buildMarkerCamera([Number(item.anchor.longitude), Number(item.anchor.latitude)], viewType, 'place');
-        map.flyTo({ ...cam, duration: 1000 });
-        syncDeckPointClouds();
-        renderDataCentreList();
-      });
-      actions.appendChild(flyBtn);
+      const visBtn = document.createElement('button'); visBtn.className = `mini-btn ${isOn ? 'on' : ''}`; visBtn.textContent = isOn ? 'Cloud: ON' : 'Cloud: OFF';
+      visBtn.addEventListener('click', () => { pointCloudRevealedByClick.set(item.id, !isOn); syncDeckPointClouds(); renderDataCentreList(); });
+      const flyBtn = document.createElement('button'); flyBtn.className = 'mini-btn'; flyBtn.textContent = 'Show & Fly';
+      flyBtn.addEventListener('click', () => { pointCloudRevealedByClick.set(item.id, true); map.flyTo({ ...buildMarkerCamera([Number(item.anchor.longitude), Number(item.anchor.latitude)], viewType, 'place'), duration: 1000 }); syncDeckPointClouds(); renderDataCentreList(); });
+      actions.append(visBtn, flyBtn);
     } else if (kind === 'geojson') {
       if (entry.coord) {
-        const zBtn = document.createElement('button');
-        zBtn.className = 'mini-btn';
-        zBtn.textContent = 'Zoom';
+        const zBtn = document.createElement('button'); zBtn.className = 'mini-btn'; zBtn.textContent = 'Zoom';
         zBtn.addEventListener('click', () => map.flyTo({ center: [entry.coord[0], entry.coord[1]], zoom: 16 }));
         actions.appendChild(zBtn);
       }
       if (layerMetaMap.has(item.id)) {
-        const stBtn = document.createElement('button');
-        stBtn.className = 'mini-btn';
-        stBtn.textContent = 'Style';
+        const stBtn = document.createElement('button'); stBtn.className = 'mini-btn'; stBtn.textContent = 'Style';
         stBtn.addEventListener('click', () => openStyleEditor('geo', item.id));
         actions.appendChild(stBtn);
       }
     }
-
     card.append(titleInput, controls, actions);
     listEl.appendChild(card);
   }
@@ -1637,30 +1277,18 @@ const styleControlsEl = document.getElementById('style-controls');
 
 function buildClippingVolumeControls(styleObj, onUpdate) {
   const grp = makeGroup('Clipping Volume (Point Cloud)');
-  const volSel = makeSelectField(
-    'Volume Shape',
-    styleObj.clipVolumeType || 'none',
-    ['none', 'cube', 'cuboid', 'sphere', 'cylinder'],
-    v => { styleObj.clipVolumeType = v; onUpdate(); }
+  grp.appendChild(makeSelectField('Volume Shape', styleObj.clipVolumeType || 'none', ['none', 'cube', 'cuboid', 'sphere', 'cylinder'], v => { styleObj.clipVolumeType = v; onUpdate(); }));
+  if (styleObj.clipVolumeType === 'cube') grp.appendChild(makeRangeField('Cube Edge (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }));
+  else if (styleObj.clipVolumeType === 'cuboid') grp.append(
+    makeRangeField('Width X (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }),
+    makeRangeField('Depth Y (m)', styleObj.clipSizeY ?? 120, 10, 800, 5, v => { styleObj.clipSizeY = v; onUpdate(); }),
+    makeRangeField('Height Z (m)', styleObj.clipSizeZ ?? 120, 10, 800, 5, v => { styleObj.clipSizeZ = v; onUpdate(); })
   );
-  grp.appendChild(volSel);
-
-  if (styleObj.clipVolumeType === 'cube') {
-    grp.appendChild(makeRangeField('Cube Edge (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }));
-  } else if (styleObj.clipVolumeType === 'cuboid') {
-    grp.append(
-      makeRangeField('Width X (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }),
-      makeRangeField('Depth Y (m)', styleObj.clipSizeY ?? 120, 10, 800, 5, v => { styleObj.clipSizeY = v; onUpdate(); }),
-      makeRangeField('Height Z (m)', styleObj.clipSizeZ ?? 120, 10, 800, 5, v => { styleObj.clipSizeZ = v; onUpdate(); })
-    );
-  } else if (styleObj.clipVolumeType === 'sphere') {
-    grp.appendChild(makeRangeField('Sphere Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }));
-  } else if (styleObj.clipVolumeType === 'cylinder') {
-    grp.append(
-      makeRangeField('Cylinder Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }),
-      makeRangeField('Cylinder Height (m)', styleObj.clipHeight ?? 120, 10, 800, 5, v => { styleObj.clipHeight = v; onUpdate(); })
-    );
-  }
+  else if (styleObj.clipVolumeType === 'sphere') grp.appendChild(makeRangeField('Sphere Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }));
+  else if (styleObj.clipVolumeType === 'cylinder') grp.append(
+    makeRangeField('Cylinder Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }),
+    makeRangeField('Cylinder Height (m)', styleObj.clipHeight ?? 120, 10, 800, 5, v => { styleObj.clipHeight = v; onUpdate(); })
+  );
   return grp;
 }
 
@@ -1672,35 +1300,21 @@ function buildPointCloudControls(styleObj, onUpdate) {
     makeRangeField('PC Saturation', styleObj.pcSaturation ?? 1.0, 0, 2.5, 0.05, v => { styleObj.pcSaturation = v; onUpdate(); }),
     makeRangeField('Hide Below Zoom', styleObj.pcMinZoom ?? ATLAS_TUNING.pointCloudMinZoom, 12, 19, 0.1, v => { styleObj.pcMinZoom = v; onUpdate(); })
   );
-  grp.appendChild(buildClippingVolumeControls(styleObj, () => {
-    openStyleEditorCurrentRebuild = true;
-    onUpdate();
-  }));
+  grp.appendChild(buildClippingVolumeControls(styleObj, () => { openStyleEditorCurrentRebuild = true; onUpdate(); }));
   return grp;
 }
 
 function buildClickZoomExtentControls(styleObj, onUpdate) {
   const grp = makeGroup('Marker Click Zoom / Extent');
-  const zVal = styleObj.clickZoom != null && styleObj.clickZoom !== '' ? Number(styleObj.clickZoom) : 16.5;
-  const pVal = styleObj.clickPitch != null && styleObj.clickPitch !== '' ? Number(styleObj.clickPitch) : 58;
-  const bVal = styleObj.clickBearing != null && styleObj.clickBearing !== '' ? Number(styleObj.clickBearing) : -35;
-
   grp.append(
-    makeRangeField('Click Zoom Level', zVal, 11, 20, 0.1, v => { styleObj.clickZoom = v; onUpdate(); }),
-    makeRangeField('Click Pitch (deg)', pVal, 0, 80, 1, v => { styleObj.clickPitch = v; onUpdate(); }),
-    makeRangeField('Click Bearing (deg)', bVal, -180, 180, 5, v => { styleObj.clickBearing = v; onUpdate(); })
+    makeRangeField('Click Zoom Level', styleObj.clickZoom ?? 16.5, 11, 20, 0.1, v => { styleObj.clickZoom = v; onUpdate(); }),
+    makeRangeField('Click Pitch (deg)', styleObj.clickPitch ?? 58, 0, 80, 1, v => { styleObj.clickPitch = v; onUpdate(); }),
+    makeRangeField('Click Bearing (deg)', styleObj.clickBearing ?? -35, -180, 180, 5, v => { styleObj.clickBearing = v; onUpdate(); })
   );
-
-  const capBtn = document.createElement('button');
-  capBtn.className = 'mini-btn';
-  capBtn.style.marginTop = '4px';
-  capBtn.textContent = 'Use Current Camera Zoom / Pitch / Bearing';
+  const capBtn = document.createElement('button'); capBtn.className = 'mini-btn'; capBtn.style.marginTop = '4px'; capBtn.textContent = 'Use Current Camera Zoom / Pitch / Bearing';
   capBtn.addEventListener('click', () => {
-    styleObj.clickZoom = Number(map.getZoom().toFixed(2));
-    styleObj.clickPitch = Math.round(map.getPitch());
-    styleObj.clickBearing = Math.round(map.getBearing());
-    onUpdate();
-    openStyleEditorActiveRefresh();
+    styleObj.clickZoom = Number(map.getZoom().toFixed(2)); styleObj.clickPitch = Math.round(map.getPitch()); styleObj.clickBearing = Math.round(map.getBearing());
+    onUpdate(); openStyleEditorActiveRefresh();
   });
   grp.appendChild(capBtn);
   return grp;
@@ -1708,12 +1322,8 @@ function buildClickZoomExtentControls(styleObj, onUpdate) {
 
 function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
   const grp = makeGroup('Labels & Tooltip Box');
-
   const lblDiv = document.createElement('div'); lblDiv.className = 'field';
-  lblDiv.innerHTML = `<label>Point Label Field</label><select>
-    <option value="">(None)</option>
-    ${propKeys.map(k => `<option value="${k}" ${k === styleObj.labelField ? 'selected' : ''}>${k}</option>`).join('')}
-  </select>`;
+  lblDiv.innerHTML = `<label>Point Label Field</label><select><option value="">(None)</option>${propKeys.map(k => `<option value="${k}" ${k === styleObj.labelField ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
   lblDiv.querySelector('select').addEventListener('change', e => { styleObj.labelField = e.target.value; onUpdate(); });
   grp.appendChild(lblDiv);
 
@@ -1725,13 +1335,11 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
   const attrWrap = document.createElement('div'); attrWrap.className = 'attr-grid';
   propKeys.forEach(k => {
     const pill = document.createElement('label'); pill.className = 'attr-pill';
-    const checked = (styleObj.tooltipFields || []).includes(k);
-    pill.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} /> ${k}`;
+    pill.innerHTML = `<input type="checkbox" ${(styleObj.tooltipFields || []).includes(k) ? 'checked' : ''} /> ${k}`;
     pill.querySelector('input').addEventListener('change', e => {
       const set = new Set(styleObj.tooltipFields || []);
       if (e.target.checked) set.add(k); else set.delete(k);
-      styleObj.tooltipFields = [...set];
-      onUpdate();
+      styleObj.tooltipFields = [...set]; onUpdate();
     });
     attrWrap.appendChild(pill);
   });
@@ -1749,12 +1357,8 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
   return grp;
 }
 
-let lastEditorTarget = null;
-let openStyleEditorCurrentRebuild = false;
-
-function openStyleEditorActiveRefresh() {
-  if (lastEditorTarget) openStyleEditor(lastEditorTarget.kind, lastEditorTarget.id, true);
-}
+let lastEditorTarget = null, openStyleEditorCurrentRebuild = false;
+function openStyleEditorActiveRefresh() { if (lastEditorTarget) openStyleEditor(lastEditorTarget.kind, lastEditorTarget.id, true); }
 
 function openStyleEditor(kind, id, keepOpen = false) {
   lastEditorTarget = { kind, id };
@@ -1766,46 +1370,31 @@ function openStyleEditor(kind, id, keepOpen = false) {
     const cur = {
       opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.72,
       brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.06,
-      saturation: (() => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')); return Number.isFinite(v) ? v : 1; })(),
       lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 2.2,
-      lensSize: ATLAS_TUNING.lensRadiusPx * 2,
-      edgeScale: 1.0,
-      clipToLens: false,
+      lensSize: ATLAS_TUNING.lensRadiusPx * 2, edgeScale: 1.0, clipToLens: false,
       ...(workingConfig.styles.basemap || {})
     };
-    const update = () => {
-      workingConfig.styles.basemap = { ...cur };
-      hasUnsavedChanges = true;
-      applyBasemapStyle(cur);
-      updateLens();
-    };
-    const clipChk = document.createElement('label');
-    clipChk.className = 'chk-row';
+    const update = () => { workingConfig.styles.basemap = { ...cur }; hasUnsavedChanges = true; applyBasemapStyle(cur); updateLens(); };
+    const clipChk = document.createElement('label'); clipChk.className = 'chk-row';
     clipChk.innerHTML = `<input type="checkbox" ${cur.clipToLens ? 'checked' : ''} /> <strong>Clip Baseline to Lens</strong>`;
     clipChk.querySelector('input').addEventListener('change', e => {
       cur.clipToLens = e.target.checked;
-      baselineIds.forEach(bid => {
-        const info = layerMetaMap.get(bid);
-        if (info) {
-          info.style.clipToLens = cur.clipToLens;
-          workingConfig.styles[bid] = { ...info.style };
-        }
-      });
+      baselineIds.forEach(bid => { const info = layerMetaMap.get(bid); if (info) { info.style.clipToLens = cur.clipToLens; workingConfig.styles[bid] = { ...info.style }; } });
       update();
     });
     styleControlsEl.append(
       clipChk,
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Base Map Saturation', cur.saturation, 0, 2, 0.05, v => { cur.saturation = v; update(); }),
-      makeRangeField('Lens Map Saturation (unfiltered copy)', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
+      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
-  } else if (kind === 'lens' || kind === 'fnftp') {
-    const key = kind === 'fnftp' ? 'fnftp' : id;
+  } else if (kind === 'lens' || kind === 'fnftp' || kind === 'school') {
+    const key = kind === 'lens' ? id : kind;
     const s = { ...lensLayerStyles[key] };
-    const propKeys = collectPropertyKeys(key === 'fnftp' ? fnftpCollections : lensCollections[key]);
+    const propSrc = key === 'fnftp' ? fnftpCollections : key === 'school' ? [...lensCollections.school, ...schoolThesisCollections] : lensCollections[key];
+    const propKeys = collectPropertyKeys(propSrc);
     document.getElementById('style-title').textContent = `Edit ${key.toUpperCase()} Style`;
 
     const update = () => {
@@ -1813,24 +1402,32 @@ function openStyleEditor(kind, id, keepOpen = false) {
       workingConfig.styles[key] = { ...s };
       hasUnsavedChanges = true;
       syncLensFeatureSaturation();
-      if (key === 'fnftp') renderFnftpPoints(); else renderLensFeatures();
+      if (key === 'fnftp') renderFnftpPoints();
+      else if (key === 'school') { renderLensFeatures(); renderSchoolThesisPoints(); }
+      else renderLensFeatures();
       syncDeckPointClouds();
-      if (openStyleEditorCurrentRebuild) {
-        openStyleEditorCurrentRebuild = false;
-        openStyleEditor(kind, id, true);
-      }
+      if (openStyleEditorCurrentRebuild) { openStyleEditorCurrentRebuild = false; openStyleEditor(kind, id, true); }
     };
 
     const lensGrp = makeGroup('Lens Appearance & Saturation');
-    lensGrp.appendChild(
-      makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.4, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); })
-    );
+    lensGrp.appendChild(makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.4, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); }));
     styleControlsEl.appendChild(lensGrp);
 
+    if (key === 'school') {
+      const thGrp = makeGroup('Thesis Subtype (Pulsing + Radial Lens)');
+      thGrp.append(
+        makeRangeField('Thesis Orb Size (px)', s.thesisDotSize ?? 18, 10, 34, 1, v => { s.thesisDotSize = v; update(); }),
+        makeRangeField('Translucency', s.thesisOpacity ?? 0.58, 0.2, 0.95, 0.02, v => { s.thesisOpacity = v; update(); }),
+        makeRangeField('Radial Spread (px)', s.thesisRadialSpread ?? 78, 45, 140, 2, v => { s.thesisRadialSpread = v; update(); }),
+        makeRangeField('Pulse Speed (s)', s.thesisPulseSpeed ?? 3.2, 1.2, 6.0, 0.2, v => { s.thesisPulseSpeed = v; update(); })
+      );
+      styleControlsEl.appendChild(thGrp);
+    }
+
     if (key !== 'fnftp') {
-      const fillGrp = makeGroup('Polygon Fill');
+      const fillGrp = makeGroup(key === 'school' ? 'Studio Subtype — Polygon Fill' : 'Polygon Fill');
       fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
-      const lineGrp = makeGroup('Line & Outline');
+      const lineGrp = makeGroup(key === 'school' ? 'Studio Subtype — Line & Outline' : 'Line & Outline');
       lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Line Thickness (px)', s.lineWidth, 1, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
       styleControlsEl.append(fillGrp, lineGrp);
     }
@@ -1838,19 +1435,13 @@ function openStyleEditor(kind, id, keepOpen = false) {
     const ptGrp = makeGroup('Point Style & Size');
     ptGrp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
     if (key === 'fnftp') {
-      ptGrp.append(
-        makeRangeField('Dot Size (px)', s.dotSize ?? 14, 6, 30, 1, v => { s.dotSize = v; update(); }),
-        makeRangeField('Dot Opacity', s.pointOpacity ?? 0.95, 0.2, 1, 0.05, v => { s.pointOpacity = v; update(); })
-      );
+      ptGrp.append(makeRangeField('Dot Size (px)', s.dotSize ?? 14, 6, 30, 1, v => { s.dotSize = v; update(); }), makeRangeField('Dot Opacity', s.pointOpacity ?? 0.95, 0.2, 1, 0.05, v => { s.pointOpacity = v; update(); }));
     } else {
       ptGrp.append(makeRangeField('Marker Size Scale', s.pointScale ?? 1.0, 0.4, 2.0, 0.05, v => { s.pointScale = v; update(); }));
     }
-
     styleControlsEl.append(ptGrp);
-    if (key === 'networks') styleControlsEl.appendChild(buildNetworkLinkControls(s, update));
-    if (['place', 'networks', 'studio'].includes(key)) {
-      styleControlsEl.appendChild(buildClickZoomExtentControls(s, update));
-    }
+
+    if (['place', 'networks', 'school'].includes(key)) styleControlsEl.appendChild(buildClickZoomExtentControls(s, update));
     styleControlsEl.appendChild(buildPointCloudControls(s, update));
     styleControlsEl.appendChild(buildLabelTooltipControls(s, propKeys, update));
   } else if (kind === 'geo') {
@@ -1858,66 +1449,19 @@ function openStyleEditor(kind, id, keepOpen = false) {
     if (!info) return;
     document.getElementById('style-title').textContent = `Edit Style: ${info.title}`;
     const s = { ...info.style };
-    const update = () => {
-      workingConfig.styles[id] = { ...s };
-      hasUnsavedChanges = true;
-      applyGeoLayerStyle(id, s);
-      if (openStyleEditorCurrentRebuild) {
-        openStyleEditorCurrentRebuild = false;
-        openStyleEditor(kind, id, true);
-      }
-    };
+    const update = () => { workingConfig.styles[id] = { ...s }; hasUnsavedChanges = true; applyGeoLayerStyle(id, s); if (openStyleEditorCurrentRebuild) { openStyleEditorCurrentRebuild = false; openStyleEditor(kind, id, true); } };
 
-    const clipChk = document.createElement('label');
-    clipChk.className = 'chk-row';
+    const clipChk = document.createElement('label'); clipChk.className = 'chk-row';
     clipChk.innerHTML = `<input type="checkbox" ${s.clipToLens ? 'checked' : ''} /> <strong>Clip Layer to Lens</strong>`;
     clipChk.querySelector('input').addEventListener('change', e => { s.clipToLens = e.target.checked; update(); });
     styleControlsEl.appendChild(clipChk);
 
-    if (info.geom.poly) {
-      const grp = makeGroup('Polygon Fill');
-      grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
-      styleControlsEl.append(grp);
-    }
-    if (info.geom.line || info.geom.poly) {
-      const grp = makeGroup(info.geom.poly ? 'Outline / Stroke' : 'Line Style');
-      grp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
-      styleControlsEl.append(grp);
-    }
-    if (info.geom.point) {
-      const grp = makeGroup('Point Style & Size');
-      grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
-      styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update));
-    }
-    styleControlsEl.appendChild(buildClippingVolumeControls(s, () => {
-      openStyleEditorCurrentRebuild = true;
-      update();
-    }));
+    if (info.geom.poly) { const grp = makeGroup('Polygon Fill'); grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); })); styleControlsEl.appendChild(grp); }
+    if (info.geom.line || info.geom.poly) { const grp = makeGroup(info.geom.poly ? 'Outline / Stroke' : 'Line Style'); grp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); })); styleControlsEl.appendChild(grp); }
+    if (info.geom.point) { const grp = makeGroup('Point Style & Size'); grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); })); styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update)); }
+    styleControlsEl.appendChild(buildClippingVolumeControls(s, () => { openStyleEditorCurrentRebuild = true; update(); }));
   }
   popStyle.classList.add('show');
-}
-
-function buildNetworkLinkControls(s, update) {
-  const grp = makeGroup('Network Links (inside lens)');
-  const chk = document.createElement('label');
-  chk.className = 'chk-row';
-  chk.innerHTML = `<input type="checkbox" ${s.netLinks !== false ? 'checked' : ''} /> <strong>Connect markers with lines</strong>`;
-  chk.querySelector('input').addEventListener('change', e => { s.netLinks = e.target.checked; update(); });
-  const modeLabels = { nearest: 'Nearest neighbours', mst: 'Minimum spanning tree', all: 'All pairs (small sets)' };
-  const modeSel = makeSelectField('Connection Pattern', modeLabels[s.netMode] || modeLabels.nearest, Object.values(modeLabels), v => {
-    s.netMode = Object.keys(modeLabels).find(k => modeLabels[k] === v) || 'nearest'; update();
-  });
-  grp.append(
-    chk,
-    modeSel,
-    makeRangeField('Links per Marker (nearest)', s.netK ?? 2, 1, 6, 1, v => { s.netK = v; update(); }),
-    makeRangeField('Max Link Length (km, 0 = none)', s.netMaxKm ?? 0, 0, 30, 0.1, v => { s.netMaxKm = v; update(); }),
-    makeColorField('Link Color', s.netColor || s.lineColor || '#6366f1', v => { s.netColor = v; update(); }),
-    makeRangeField('Link Thickness (px)', s.netWidth ?? 1.2, 0.2, 4, 0.1, v => { s.netWidth = v; update(); }),
-    makeRangeField('Link Opacity', s.netOpacity ?? 0.85, 0.05, 1, 0.05, v => { s.netOpacity = v; update(); }),
-    makeSelectField('Link Pattern', s.netDash || 'solid', ['solid', 'dashed', 'dotted'], v => { s.netDash = v; update(); })
-  );
-  return grp;
 }
 
 function makeGroup(t) { const d = document.createElement('div'); d.className = 'style-group'; d.innerHTML = `<div class="style-group-title">${t}</div>`; return d; }
@@ -1940,15 +1484,11 @@ document.querySelectorAll('.edit-badge[data-edit-kind]').forEach(badge => {
   badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor(badge.dataset.editKind, badge.dataset.editId); });
 });
 
-const orbEdit = document.getElementById('orb-edit');
-const saveModalBg = document.getElementById('save-modal-bg');
-const ghTokenInput = document.getElementById('gh-token');
-const saveStatus = document.getElementById('save-status');
+const orbEdit = document.getElementById('orb-edit'), saveModalBg = document.getElementById('save-modal-bg'), ghTokenInput = document.getElementById('gh-token'), saveStatus = document.getElementById('save-status');
 
 orbEdit.addEventListener('click', () => {
-  if (!editMode) {
-    editMode = true; document.body.classList.add('edit-mode'); orbEdit.classList.add('active');
-  } else {
+  if (!editMode) { editMode = true; document.body.classList.add('edit-mode'); orbEdit.classList.add('active'); }
+  else {
     closeAllPopovers();
     if (hasUnsavedChanges) { ghTokenInput.value = localStorage.getItem(GH_TOKEN_KEY) || ''; saveStatus.textContent = ''; saveModalBg.classList.add('show'); }
     else { editMode = false; document.body.classList.remove('edit-mode'); orbEdit.classList.remove('active'); }
@@ -1958,39 +1498,21 @@ orbEdit.addEventListener('click', () => {
 document.getElementById('btn-extent').addEventListener('click', e => {
   const c = map.getCenter();
   workingConfig.extent = { center: [Number(c.lng.toFixed(5)), Number(c.lat.toFixed(5))], zoom: Number(map.getZoom().toFixed(2)), pitch: Math.round(map.getPitch()), bearing: Math.round(map.getBearing()) };
-  hasUnsavedChanges = true;
-  e.currentTarget.textContent = '✓ Extent Captured';
+  hasUnsavedChanges = true; e.currentTarget.textContent = '✓ Extent Captured';
   setTimeout(() => { e.currentTarget.textContent = '⌖ Set Extent'; }, 1600);
 });
 
-function finishEditSession() {
-  saveModalBg.classList.remove('show');
-  editMode = false; hasUnsavedChanges = false;
-  document.body.classList.remove('edit-mode'); orbEdit.classList.remove('active');
-}
-
-document.getElementById('btn-save-browser').addEventListener('click', () => {
-  savedConfig = structuredClone(workingConfig);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
-  finishEditSession();
-});
-
+function finishEditSession() { saveModalBg.classList.remove('show'); editMode = false; hasUnsavedChanges = false; document.body.classList.remove('edit-mode'); orbEdit.classList.remove('active'); }
+document.getElementById('btn-save-browser').addEventListener('click', () => { savedConfig = structuredClone(workingConfig); localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig)); finishEditSession(); });
 document.getElementById('btn-download-cfg').addEventListener('click', () => {
-  savedConfig = structuredClone(workingConfig);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(savedConfig, null, 2)], { type: 'application/json' }));
-  a.download = 'site-config.json'; a.click();
+  savedConfig = structuredClone(workingConfig); localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(savedConfig, null, 2)], { type: 'application/json' })); a.download = 'site-config.json'; a.click();
   finishEditSession();
 });
-
 document.getElementById('btn-save-github').addEventListener('click', async () => {
   const token = ghTokenInput.value.trim();
   if (!token) { saveStatus.textContent = 'Paste a GitHub token above, or click "Save Changes Now".'; return; }
-  localStorage.setItem(GH_TOKEN_KEY, token);
-  savedConfig = structuredClone(workingConfig);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
-
+  localStorage.setItem(GH_TOKEN_KEY, token); savedConfig = structuredClone(workingConfig); localStorage.setItem(STORAGE_KEY, JSON.stringify(savedConfig));
   saveStatus.textContent = 'Publishing site-config.json to GitHub...';
   const apiUrl = `https://api.github.com/repos/${ATLAS_TUNING.githubRepo}/contents/${ATLAS_TUNING.configPathInRepo}`;
   try {
@@ -1998,37 +1520,21 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
     const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } });
     if (getRes.ok) sha = (await getRes.json()).sha;
     const putRes = await fetch(apiUrl, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'Update Atlas styles, data overrides and extent from Data Centre',
-        content: btoa(unescape(encodeURIComponent(JSON.stringify(savedConfig, null, 2) + '\n'))),
-        ...(sha ? { sha } : {})
-      })
+      method: 'PUT', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Update Atlas styles, data overrides and extent from Data Centre', content: btoa(unescape(encodeURIComponent(JSON.stringify(savedConfig, null, 2) + '\n'))), ...(sha ? { sha } : {}) })
     });
     if (!putRes.ok) throw new Error('Check token permissions (Contents: Read & Write)');
     saveStatus.textContent = 'Saved & published to GitHub! Live in ~1 min.';
     setTimeout(finishEditSession, 1200);
   } catch (err) { saveStatus.textContent = `GitHub publish failed: ${err.message}`; }
 });
-
-document.getElementById('btn-discard-edits').addEventListener('click', () => {
-  workingConfig = structuredClone(savedConfig);
-  applyAllSavedStyles();
-  rebuildDynamicCollections();
-  finishEditSession();
-});
+document.getElementById('btn-discard-edits').addEventListener('click', () => { workingConfig = structuredClone(savedConfig); applyAllSavedStyles(); rebuildDynamicCollections(); finishEditSession(); });
 
 // =========================================================
 // 9. BOTTOM DOCK, VIEW MODES, "COMING SOON" & ANNOTATIONS
 // =========================================================
 let toastTimer;
-function showToast(msg) {
-  const el = document.getElementById('toast');
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
-}
+function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1800); }
 document.getElementById('orb-vector').addEventListener('click', () => showToast('Coming Soon!'));
 document.querySelectorAll('[data-vec-soon]').forEach(b => b.addEventListener('click', () => showToast('Coming Soon!')));
 
@@ -2042,48 +1548,37 @@ document.getElementById('orb-baseline').addEventListener('click', e => {
 function setLensMode(mode) {
   state.lensMode = state.lensMode === mode ? null : mode;
   state.activePointKey = null;
+  activeThesisCategoryFilter = null;
   document.getElementById('orb-place').classList.toggle('active', state.lensMode === 'place');
   document.getElementById('orb-networks').classList.toggle('active', state.lensMode === 'networks');
-  document.getElementById('orb-studio').classList.toggle('active', state.lensMode === 'studio');
+  document.getElementById('orb-school').classList.toggle('active', state.lensMode === 'school');
   document.getElementById('orb-fnftp').classList.toggle('active', state.lensMode === 'fnftp');
 
   syncLensFeatureSaturation();
   renderLensFeatures();
+  renderSchoolThesisPoints();
   renderFnftpPoints();
   syncBaselineLensVisibility();
 }
 
 document.getElementById('orb-place').addEventListener('click', () => setLensMode('place'));
 document.getElementById('orb-networks').addEventListener('click', () => setLensMode('networks'));
-document.getElementById('orb-studio').addEventListener('click', () => setLensMode('studio'));
+document.getElementById('orb-school').addEventListener('click', () => setLensMode('school'));
 document.getElementById('orb-fnftp').addEventListener('click', () => setLensMode('fnftp'));
 
 function setViewMode(mode, customCam) {
   state.viewMode = mode;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
-  const presets = {
-    ortho:       { pitch: 0, bearing: 0, zoom: 14.4 },
-    axo:         { pitch: 58, bearing: -35, zoom: 14.8 },
-    perspective: { pitch: 74, bearing: 18, zoom: 16.4 }
-  };
+  const presets = { ortho: { pitch: 0, bearing: 0, zoom: 14.4 }, axo: { pitch: 58, bearing: -35, zoom: 14.8 }, perspective: { pitch: 74, bearing: 18, zoom: 16.4 } };
   map.flyTo({ ...(customCam || presets[mode]), duration: 1100 });
 }
-document.querySelectorAll('[data-view]').forEach(btn => {
-  btn.addEventListener('click', () => { state.activePointKey = null; setViewMode(btn.dataset.view); updateLens(); });
-});
+document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { state.activePointKey = null; setViewMode(btn.dataset.view); updateLens(); }));
 
-function closeAllPopovers() {
-  ['pop-data', 'pop-anno', 'pop-style'].forEach(p => document.getElementById(p).classList.remove('show'));
-  ['orb-data', 'orb-anno'].forEach(o => document.getElementById(o).classList.remove('active'));
-}
+function closeAllPopovers() { ['pop-data', 'pop-anno', 'pop-style'].forEach(p => document.getElementById(p).classList.remove('show')); ['orb-data', 'orb-anno'].forEach(o => document.getElementById(o).classList.remove('active')); }
 function togglePopover(id, orbId) {
   const el = document.getElementById(id), wasOpen = el.classList.contains('show');
   closeAllPopovers();
-  if (!wasOpen) {
-    el.classList.add('show');
-    document.getElementById(orbId).classList.add('active');
-    if (id === 'pop-data') renderDataCentreList();
-  }
+  if (!wasOpen) { el.classList.add('show'); document.getElementById(orbId).classList.add('active'); if (id === 'pop-data') renderDataCentreList(); }
 }
 document.getElementById('orb-data').addEventListener('click', () => togglePopover('pop-data', 'orb-data'));
 document.getElementById('orb-anno').addEventListener('click', () => togglePopover('pop-anno', 'orb-anno'));
@@ -2094,34 +1589,16 @@ document.getElementById('file-geojson').addEventListener('change', async e => {
   const color = document.getElementById('d-color').value || '#2563eb';
   if (file.name.toLowerCase().endsWith('.ply')) {
     const parsedCloud = parsePlyBuffer(await file.arrayBuffer());
-    const id = `local-pc-${Date.now()}`;
-    const c = map.getCenter();
-    const item = {
-      id,
-      title: document.getElementById('d-title').value || file.name,
-      namespace: 'pointclouds',
-      format: 'pointcloud',
-      color,
-      anchor: { longitude: c.lng, latitude: c.lat, altitude: 0 }
-    };
+    const id = `local-pc-${Date.now()}`, c = map.getCenter();
     pointCloudRevealedByClick.set(id, true);
-    repoPointCloudItems.push({ item, parsedCloud });
+    repoPointCloudItems.push({ item: { id, title: document.getElementById('d-title').value || file.name, namespace: 'pointclouds', format: 'pointcloud', color, anchor: { longitude: c.lng, latitude: c.lat, altitude: 0 } }, parsedCloud });
     rebuildDynamicCollections();
-  } else {
-    addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), color);
-  }
+  } else addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), color);
 });
 
 document.getElementById('btn-gen-meta').addEventListener('click', () => {
-  const sidecar = {
-    title: document.getElementById('d-title').value || 'Untitled Layer',
-    source: document.getElementById('d-source').value || 'School Survey',
-    as_of: new Date().toISOString().slice(0, 10), licence: 'CC-BY-4.0',
-    liveness_tier: document.getElementById('d-tier').value,
-    color: document.getElementById('d-color').value || '#2563eb'
-  };
-  const out = document.getElementById('meta-out');
-  out.style.display = 'block'; out.textContent = JSON.stringify(sidecar, null, 2);
+  const sidecar = { title: document.getElementById('d-title').value || 'Untitled Layer', source: document.getElementById('d-source').value || 'School Survey', as_of: new Date().toISOString().slice(0, 10), licence: 'CC-BY-4.0', liveness_tier: document.getElementById('d-tier').value, color: document.getElementById('d-color').value || '#2563eb' };
+  const out = document.getElementById('meta-out'); out.style.display = 'block'; out.textContent = JSON.stringify(sidecar, null, 2);
   navigator.clipboard.writeText(out.textContent);
 });
 
@@ -2129,15 +1606,11 @@ document.getElementById('btn-gen-meta').addEventListener('click', () => {
 let droppingPin = false;
 const annotations = [];
 function createAnnotationPin({ id, title, note, coords, as_of }) {
-  const pinEl = document.createElement('div');
-  pinEl.className = 'anno-pin'; pinEl.textContent = title;
-  const popupContent = document.createElement('div');
-  popupContent.innerHTML = `<strong>${title}</strong><br/><span style="font-size:11px;">${note}</span><br/>`;
-  const delBtn = document.createElement('button');
-  delBtn.className = 'popup-del'; delBtn.textContent = 'Delete Annotation';
+  const pinEl = document.createElement('div'); pinEl.className = 'anno-pin'; pinEl.textContent = title;
+  const popupContent = document.createElement('div'); popupContent.innerHTML = `<strong>${title}</strong><br/><span style="font-size:11px;">${note}</span><br/>`;
+  const delBtn = document.createElement('button'); delBtn.className = 'popup-del'; delBtn.textContent = 'Delete Annotation';
   delBtn.addEventListener('click', () => deleteAnnotation(id));
   popupContent.appendChild(delBtn);
-
   const marker = new maplibregl.Marker({ element: pinEl }).setLngLat(coords).setPopup(new maplibregl.Popup({ offset: 18 }).setDOMContent(popupContent)).addTo(map);
   annotations.push({ id, title, note, coords, as_of, marker });
   renderAnnotationList();
@@ -2149,34 +1622,23 @@ async function loadRepoAnnotations() {
     (await res.json()).forEach(item => createAnnotationPin({ ...item, id: item.id || `anno-${Math.random()}` }));
   } catch { /* none */ }
 }
-function deleteAnnotation(id) {
-  const idx = annotations.findIndex(a => a.id === id);
-  if (idx === -1) return;
-  annotations[idx].marker.remove(); annotations.splice(idx, 1); renderAnnotationList();
-}
+function deleteAnnotation(id) { const idx = annotations.findIndex(a => a.id === id); if (idx === -1) return; annotations[idx].marker.remove(); annotations.splice(idx, 1); renderAnnotationList(); }
 function renderAnnotationList() {
   const list = document.getElementById('anno-list'); list.innerHTML = '';
   annotations.forEach(a => {
-    const row = document.createElement('div'); row.className = 'anno-row';
-    row.innerHTML = `<span><strong>${a.title}</strong></span>`;
+    const row = document.createElement('div'); row.className = 'anno-row'; row.innerHTML = `<span><strong>${a.title}</strong></span>`;
     const del = document.createElement('button'); del.className = 'del-btn'; del.textContent = 'Delete';
     del.addEventListener('click', () => deleteAnnotation(a.id));
     row.appendChild(del); list.appendChild(row);
   });
 }
 document.getElementById('btn-drop-pin').addEventListener('click', e => {
-  droppingPin = !droppingPin;
-  e.currentTarget.textContent = droppingPin ? 'Click anywhere on the map...' : '📍 Activate Drop Pin Mode';
+  droppingPin = !droppingPin; e.currentTarget.textContent = droppingPin ? 'Click anywhere on the map...' : '📍 Activate Drop Pin Mode';
   map.getCanvas().style.cursor = droppingPin ? 'crosshair' : '';
 });
 map.on('click', e => {
   if (!droppingPin) return;
-  createAnnotationPin({
-    id: `anno-${Date.now()}`, title: document.getElementById('a-title').value.trim() || 'Scene Note',
-    note: document.getElementById('a-note').value.trim() || 'No description',
-    coords: [Number(e.lngLat.lng.toFixed(5)), Number(e.lngLat.lat.toFixed(5))],
-    as_of: new Date().toISOString().slice(0, 10)
-  });
+  createAnnotationPin({ id: `anno-${Date.now()}`, title: document.getElementById('a-title').value.trim() || 'Scene Note', note: document.getElementById('a-note').value.trim() || 'No description', coords: [Number(e.lngLat.lng.toFixed(5)), Number(e.lngLat.lat.toFixed(5))], as_of: new Date().toISOString().slice(0, 10) });
   droppingPin = false; document.getElementById('btn-drop-pin').textContent = '📍 Activate Drop Pin Mode'; map.getCanvas().style.cursor = '';
 });
 document.getElementById('btn-export-anno').addEventListener('click', () => {

@@ -18,9 +18,7 @@
       --map-contrast: 1.02;
 
       --lens-opacity: 0.9;
-      --lens-saturation: 2.2;   /* saturation of the unfiltered map shown inside the lens (1 = original) */
-      --lens-x: -9999px;
-      --lens-y: -9999px;
+      --lens-saturation: 2.2;
       --lens-feature-saturation: 1.35;
       --lens-size: 220px;
 
@@ -39,16 +37,7 @@
     #map { width: 100vw; height: 100vh; background: var(--map-bg-color); }
     #map .maplibregl-canvas {
       opacity: var(--map-opacity);
-      filter: brightness(var(--map-brightness)) contrast(var(--map-contrast));
-    }
-    /* Base-map desaturation lives in its own overlay (not on the canvas) so the lens can be cut out of it
-       and show the original, unfiltered map colours. */
-    #base-desat {
-      position: fixed; inset: 0; z-index: 14; pointer-events: none;
-      backdrop-filter: saturate(var(--map-saturation));
-      -webkit-backdrop-filter: saturate(var(--map-saturation));
-      -webkit-mask-image: radial-gradient(circle calc(var(--lens-size) / 2) at var(--lens-x) var(--lens-y), transparent calc(100% - 0.5px), #000 100%);
-      mask-image: radial-gradient(circle calc(var(--lens-size) / 2) at var(--lens-x) var(--lens-y), transparent calc(100% - 0.5px), #000 100%);
+      filter: saturate(var(--map-saturation)) brightness(var(--map-brightness)) contrast(var(--map-contrast));
     }
 
     /* Top-Left Brand + Live Date/Time Bar */
@@ -64,19 +53,17 @@
     }
     #brand h1 .sklt-mark {
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-      font-weight: 900; letter-spacing: 0.04em; -webkit-text-stroke: 0; color: #0f172a;
+      font-weight: 900; letter-spacing: 0.04em; color: #0f172a;
     }
     #brand h1 .tap-bold { font-weight: 700; -webkit-text-stroke: 0.3px #0f172a; }
 
     #live-clock-bar {
-      pointer-events: auto;
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
       background: rgba(255,255,255,0.88); backdrop-filter: blur(10px);
       border: 1px solid rgba(15,23,42,0.12); box-shadow: 0 4px 12px rgba(15,23,42,0.06);
     }
     #date-clock {
-      font-size: 10px; font-weight: 700; color: #475569;
-      letter-spacing: 0.04em; white-space: nowrap;
+      font-size: 10px; font-weight: 700; color: #475569; letter-spacing: 0.04em; white-space: nowrap;
       padding-right: 6px; border-right: 1px solid rgba(15,23,42,0.14);
     }
     #sec-clock { font-size: 11px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
@@ -97,10 +84,7 @@
     #orb-edit.active { background: #e11d48; border-color: #e11d48; color: #fff; }
 
     /* Top-Right North + Info (i) Buttons */
-    #top-right-controls {
-      position: absolute; top: 20px; right: 20px; z-index: 22;
-      display: flex; align-items: center; gap: 8px;
-    }
+    #top-right-controls { position: absolute; top: 20px; right: 20px; z-index: 22; display: flex; align-items: center; gap: 8px; }
     .icon-circle-btn {
       width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.14);
       background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); cursor: pointer;
@@ -154,7 +138,7 @@
       color: #475569; white-space: nowrap; background: rgba(255,255,255,0.88); padding: 2px 7px; border-radius: 999px;
     }
 
-    /* Lens SVG Overlay (Features under lens reflect --lens-feature-saturation) */
+    /* Lens SVG Overlay */
     #lens-svg {
       display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 16; pointer-events: none;
       filter: saturate(var(--lens-feature-saturation));
@@ -171,7 +155,7 @@
     .lens-line-group:hover .lens-line-casing { stroke-opacity: 0.92; stroke-width: calc(var(--line-w, 4px) + 5px); }
     .lens-line-group:hover .lens-line-main { stroke-width: calc(var(--line-w, 4px) + 2px); stroke-opacity: 1 !important; }
 
-    /* Shared Customizable Tooltip & Card Themes (Zoom-Scaled Gently) */
+    /* Shared Customizable Tooltip & Card Themes */
     .tt-box {
       font-size: calc(var(--tt-size, 12px) * var(--tt-zoom-scale));
       max-width: calc(var(--tt-width, 230px) * var(--tt-zoom-scale));
@@ -185,16 +169,14 @@
     .tt-theme-glass   { background: rgba(255,255,255,0.74); color: #0f172a; backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 8px 24px rgba(15,23,42,0.1); }
     .tt-theme-minimal { background: #ffffff; color: #0f172a; border: 1.2px solid #0f172a; box-shadow: none; }
 
-    /* Zoom-Scaled Point Markers */
+    /* Zoom-Scaled Point Overlays */
     #lens-points-overlay, #fnftp-overlay {
       position: absolute; inset: 0; z-index: 17; pointer-events: none; overflow: hidden;
       filter: saturate(var(--lens-feature-saturation));
     }
     .place-node {
-      position: absolute; transform: translate(-50%, -50%);
-      opacity: 0; pointer-events: none; cursor: pointer;
-      display: flex; flex-direction: column; align-items: center;
-      transition: opacity 0.16s ease-out;
+      position: absolute; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; transition: opacity 0.16s ease-out;
     }
     .place-node.revealed { pointer-events: auto; opacity: 0.94; }
     .place-node.revealed:hover { opacity: 1; z-index: 19; }
@@ -205,44 +187,122 @@
       transform: scale(calc(var(--place-scale-default) * var(--zoom-scale) * var(--pt-scale, 1)));
       transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s;
     }
-    .place-node.revealed:hover .place-ring {
-      transform: scale(calc(var(--place-scale-hover) * var(--zoom-scale) * var(--pt-scale, 1)));
-      background: var(--p-color);
-    }
+    .place-node.revealed:hover .place-ring { transform: scale(calc(var(--place-scale-hover) * var(--zoom-scale) * var(--pt-scale, 1))); background: var(--p-color); }
     .place-node.is-active .place-ring { background: var(--p-color); }
     .place-core { width: 13px; height: 13px; border-radius: 50%; background: var(--p-color, #0f172a); }
     .place-node:hover .place-core, .place-node.is-active .place-core { background: #fff; }
     .place-card { margin-top: 5px; font-weight: 600; white-space: nowrap; text-align: center; }
     .place-card small { display: block; font-size: 0.85em; font-weight: 400; opacity: 0.78; margin-top: 1px; }
 
-    /* FNFTP Gently Pulsating Points */
+    /* FNFTP Pulsating Points */
     @keyframes fnftpPulse {
       0%   { transform: scale(1); opacity: 0.72; }
       70%  { transform: scale(2.4); opacity: 0; }
       100% { transform: scale(2.4); opacity: 0; }
     }
     .fnftp-node {
-      position: absolute; transform: translate(-50%, -50%);
-      pointer-events: auto; cursor: pointer;
+      position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
       display: flex; flex-direction: column; align-items: center;
     }
     .fnftp-dot {
-      position: relative;
-      width: var(--dot-size, 14px); height: var(--dot-size, 14px);
-      border-radius: 50%; opacity: var(--dot-opacity, 0.95);
-      background: var(--fnftp-c, var(--fnftp-dot));
-      border: 2px solid #fff; box-shadow: 0 2px 8px rgba(248,113,113,0.45);
-      transform: scale(var(--zoom-scale));
+      position: relative; width: var(--dot-size, 14px); height: var(--dot-size, 14px);
+      border-radius: 50%; opacity: var(--dot-opacity, 0.95); background: var(--fnftp-c, var(--fnftp-dot));
+      border: 2px solid #fff; box-shadow: 0 2px 8px rgba(248,113,113,0.45); transform: scale(var(--zoom-scale));
     }
     .fnftp-dot::after {
-      content: ''; position: absolute; inset: -3px; border-radius: 50%;
-      background: var(--fnftp-c, var(--fnftp-dot));
+      content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--fnftp-c, var(--fnftp-dot));
       animation: fnftpPulse var(--pulse-dur, 2.4s) ease-out var(--pulse-delay, 0s) infinite;
     }
     .fnftp-card { display: none; margin-top: 7px; text-align: left; }
     .fnftp-node.lensed .fnftp-card { display: block; }
     .fnftp-card .fn-title { font-weight: 700; margin-bottom: 2px; }
     .fnftp-card .fn-attr { font-size: 0.9em; opacity: 0.9; }
+
+    /* SCHOOL -> THESIS SUBTYPE: TRANSLUCENT PULSING + RADIAL LENS REVEAL */
+    #thesis-overlay {
+      position: absolute; inset: 0; z-index: 18; pointer-events: none; overflow: hidden;
+      filter: saturate(var(--lens-feature-saturation));
+    }
+    @keyframes thesisBreath {
+      0%, 100% { transform: scale(1); opacity: var(--t-opacity, 0.58); }
+      50%      { transform: scale(1.22); opacity: calc(var(--t-opacity, 0.58) + 0.24); }
+    }
+    @keyframes thesisRipple {
+      0%   { transform: scale(0.95); opacity: 0.48; }
+      75%  { transform: scale(2.85); opacity: 0; }
+      100% { transform: scale(2.85); opacity: 0; }
+    }
+    .thesis-node {
+      position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; transition: opacity 0.28s ease;
+    }
+    .thesis-node.dimmed { opacity: 0.14; pointer-events: none; }
+    .thesis-node.lensed, .thesis-node.is-active { z-index: 24; }
+    .thesis-orb {
+      position: relative; width: var(--t-size, 18px); height: var(--t-size, 18px);
+      border-radius: 50%; background: var(--t-color, #ec4899); opacity: var(--t-opacity, 0.58);
+      border: 1.5px solid rgba(255,255,255,0.75); box-shadow: 0 0 14px var(--t-color, #ec4899);
+      transform: scale(var(--zoom-scale));
+      animation: thesisBreath var(--pulse-dur, 3.2s) ease-in-out var(--pulse-delay, 0s) infinite;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .thesis-node.unclassified .thesis-orb { border-style: dashed; border-color: #0f172a; }
+    .thesis-orb::after {
+      content: ''; position: absolute; inset: -4px; border-radius: 50%; background: var(--t-color, #ec4899);
+      animation: thesisRipple var(--pulse-dur, 3.2s) ease-out var(--pulse-delay, 0s) infinite;
+    }
+    .thesis-node.lensed .thesis-orb, .thesis-node.is-active .thesis-orb {
+      opacity: 0.96; transform: scale(calc(var(--zoom-scale) * 1.25)); animation-play-state: paused;
+    }
+    .thesis-halo {
+      position: absolute; width: calc(var(--t-radial, 78px) * 1.75); height: calc(var(--t-radial, 78px) * 1.75);
+      border-radius: 50%; border: 1px solid var(--t-color, #ec4899);
+      background: radial-gradient(circle, rgba(255,255,255,0.16) 0%, transparent 72%);
+      opacity: 0; pointer-events: none; transform: scale(0.25) rotate(-25deg);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+    }
+    .thesis-node.lensed .thesis-halo, .thesis-node.is-active .thesis-halo { opacity: 0.55; transform: scale(1) rotate(0deg); }
+    .thesis-petal {
+      position: absolute; top: 50%; left: 50%; pointer-events: none; opacity: 0;
+      white-space: nowrap; max-width: 195px; overflow: hidden; text-overflow: ellipsis;
+      padding: 4px 10px; border-radius: 999px; font-size: calc(10.5px * var(--tt-zoom-scale));
+      font-weight: 600; line-height: 1.25; background: rgba(15,23,42,0.88); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(10px);
+      box-shadow: 0 6px 18px rgba(15,23,42,0.18); transform: translate(-50%, -50%) scale(0.35);
+      transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1) var(--petal-delay, 0ms), opacity 0.28s ease var(--petal-delay, 0ms);
+    }
+    .thesis-petal.petal-cat {
+      background: var(--t-color, #ec4899); color: #fff; border-color: rgba(255,255,255,0.55);
+      font-size: calc(9.5px * var(--tt-zoom-scale)); letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .thesis-petal.petal-student { background: rgba(255,255,255,0.94); color: #0f172a; border-color: var(--t-color, #ec4899); }
+    .thesis-node.lensed .thesis-petal, .thesis-node.is-active .thesis-petal {
+      opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1);
+    }
+    .thesis-detail {
+      position: absolute; top: calc(50% + var(--t-radial, 78px) + 18px); left: 50%;
+      transform: translate(-50%, -8px) scale(0.92); opacity: 0; pointer-events: none;
+      width: 260px; white-space: normal; text-align: left;
+      transition: opacity 0.26s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .thesis-node.is-active .thesis-detail { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+
+    #thesis-legend {
+      display: none; position: absolute; top: 74px; right: 20px; z-index: 23;
+      flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(255,255,255,0.88); backdrop-filter: blur(10px);
+      border: 1px solid rgba(15,23,42,0.12); box-shadow: 0 8px 24px rgba(15,23,42,0.08);
+      font-size: 10px; max-width: 200px;
+    }
+    #thesis-legend.show { display: flex; }
+    .legend-title { font-weight: 700; color: #0f172a; margin-bottom: 2px; letter-spacing: 0.04em; text-transform: uppercase; font-size: 9px; }
+    .legend-item {
+      display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 999px;
+      cursor: pointer; color: #334155; font-weight: 600; transition: background 0.15s;
+    }
+    .legend-item:hover { background: rgba(15,23,42,0.06); }
+    .legend-item.selected { background: #0f172a; color: #fff; }
+    .legend-swatch { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 
     /* Hover Attribute Tooltip */
     #attr-tooltip { display: none; position: fixed; z-index: 45; pointer-events: none; }
@@ -322,10 +382,7 @@
     .field input[type="checkbox"] { width: auto; }
     .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 6px 0; cursor: pointer; }
     .attr-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; margin-bottom: 8px; }
-    .attr-pill {
-      display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
-      background: #f1f5f9; border-radius: 999px; font-size: 10px; cursor: pointer;
-    }
+    .attr-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; background: #f1f5f9; border-radius: 999px; font-size: 10px; cursor: pointer; }
     .style-group { border-top: 1px solid #e2e8f0; padding-top: 9px; margin-top: 9px; }
     .style-group-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 7px; }
     .action-btn {
@@ -339,30 +396,18 @@
 
     /* Data Centre Cards */
     #repo-layer-list, #anno-list { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-    .dc-card {
-      padding: 9px 10px; background: #f8fafc; border: 1px solid #e2e8f0;
-      border-radius: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 11px;
-    }
+    .dc-card { padding: 9px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 11px; }
     .dc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .dc-meta { color: #64748b; font-size: 10px; }
     .dc-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .dc-actions { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-    .mini-btn {
-      background: #e2e8f0; color: #0f172a; border: none; border-radius: 6px;
-      padding: 4px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
-    }
+    .mini-btn { background: #e2e8f0; color: #0f172a; border: none; border-radius: 6px; padding: 4px 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
     .mini-btn:hover { background: #cbd5e1; }
     .mini-btn.on { background: #0f172a; color: #fff; }
-    .anno-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 6px 8px; background: #f1f5f9; border-radius: 8px; font-size: 11px;
-    }
+    .anno-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #f1f5f9; border-radius: 8px; font-size: 11px; }
     .del-btn { background: #fee2e2; color: #dc2626; border: none; border-radius: 6px; padding: 3px 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
     .del-btn:hover { background: #dc2626; color: #fff; }
-    .anno-pin {
-      background: #0f172a; color: #fff; padding: 4px 9px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.25); border: 2px solid #fff; cursor: pointer; white-space: nowrap;
-    }
+    .anno-pin { background: #0f172a; color: #fff; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.25); border: 2px solid #fff; cursor: pointer; white-space: nowrap; }
     .popup-del { margin-top: 6px; background: #dc2626; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: 600; cursor: pointer; }
 
     #save-modal-bg {
@@ -371,20 +416,18 @@
       align-items: center; justify-content: center;
     }
     #save-modal-bg.show { display: flex; }
-    #save-modal {
-      width: 360px; background: #fff; border-radius: 16px; padding: 18px;
-      box-shadow: 0 20px 50px rgba(15,23,42,0.28); font-size: 12px;
-    }
+    #save-modal { width: 360px; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(15,23,42,0.28); font-size: 12px; }
     #save-modal h3 { font-size: 14px; margin-bottom: 6px; }
     #save-status { margin-top: 8px; font-size: 11px; color: #0f172a; }
   </style>
 </head>
 <body>
   <div id="map"></div>
-  <div id="base-desat"></div>
   <svg id="lens-svg" xmlns="http://www.w3.org/2000/svg"></svg>
   <div id="fnftp-overlay"></div>
+  <div id="thesis-overlay"></div>
   <div id="lens-points-overlay"></div>
+  <div id="thesis-legend"></div>
   <div id="place-lens"><span id="lens-hint">Sweep to discover</span></div>
   <div id="attr-tooltip" class="tt-box tt-theme-dark"></div>
   <div id="toast">Coming Soon!</div>
@@ -442,7 +485,7 @@
   <!-- Popover: Data Centre Tool (Edit Mode only) -->
   <div id="pop-data" class="popover">
     <h3>Data Centre <button class="close-x" data-close>✕</button></h3>
-    <p style="color:#475569; margin-bottom:6px;">Manage all uploaded files, button assignments, view types, visibility &amp; styles. Drop files into <code>data/&lt;folder&gt;/</code> and run <code>.\push</code>.</p>
+    <p style="color:#475569; margin-bottom:6px;">Manage all uploaded files, button assignments, subtypes (thesis/studio), view types, visibility &amp; styles. Drop files into <code>data/&lt;folder&gt;/</code> and run <code>.\push</code>.</p>
     <div id="repo-layer-list"><span style="color:#64748b;font-size:11px;">Checking uploaded data...</span></div>
     <hr style="margin:10px 0; border:none; border-top:1px solid #e2e8f0;" />
     <div class="field"><label>Preview Local GeoJSON or PLY Instantly</label><input id="file-geojson" type="file" accept=".geojson,.json,.ply" /></div>
@@ -477,7 +520,7 @@
   <div id="save-modal-bg">
     <div id="save-modal">
       <h3>Save Your Changes?</h3>
-      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, button assignments, view types, click extents, clipping volumes, tooltips, and starting extent.</p>
+      <p style="color:#475569; margin-bottom:10px;">Saves your custom styles, button assignments, subtypes, view types, click extents, clipping volumes, tooltips, and starting extent.</p>
       <div class="field"><label>Optional GitHub Token (stored only in your browser)</label><input id="gh-token" type="password" placeholder="github_pat_... (optional)" /></div>
       <button id="btn-save-browser" class="action-btn">Save Changes Now</button>
       <button id="btn-save-github" class="action-btn" style="background:#16a34a;">Save &amp; Publish to GitHub Repo</button>
@@ -528,11 +571,11 @@
     </div>
 
     <div class="orb-wrap">
-      <button id="orb-studio" class="orb" title="Activate Studio Discovery Lens">
+      <button id="orb-school" class="orb" title="Activate School Discovery Lens (Thesis, Studio & Subtypes)">
         ◧
-        <span class="edit-badge" data-edit-kind="lens" data-edit-id="studio" title="Edit Studio Zoom/Extent, Size, Clipping & Tooltips">✎</span>
+        <span class="edit-badge" data-edit-kind="school" data-edit-id="school" title="Edit School Subtypes (Thesis & Studio), Radial Spread & Tooltips">✎</span>
       </button>
-      <span class="orb-label">Studio</span>
+      <span class="orb-label">School</span>
     </div>
 
     <div class="orb-wrap">
@@ -567,16 +610,8 @@
   <script>
     function updateSecClock() {
       const d = new Date();
-      const dateStr = d.toLocaleDateString('en-IN', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
-      const timeStr = [d.getHours(), d.getMinutes(), d.getSeconds()]
-        .map(n => String(n).padStart(2, '0'))
-        .join(':');
-
+      const dateStr = d.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+      const timeStr = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
       const dateEl = document.getElementById('date-clock');
       const secEl = document.getElementById('sec-clock');
       if (dateEl) dateEl.textContent = dateStr;

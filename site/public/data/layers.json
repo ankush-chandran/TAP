@@ -24,6 +24,18 @@
     "liveness_tier": "snapshot"
   },
   {
+    "id": "thesis-thesis-2026-27-geojson",
+    "title": "Thesis 2026 27",
+    "namespace": "thesis",
+    "format": "geojson",
+    "url": "./data/thesis/thesis_2026_27.geojson",
+    "color": "#ec4899",
+    "source": "Atlas Repo (thesis)",
+    "as_of": "2026-12-14",
+    "licence": "CC-BY-4.0",
+    "liveness_tier": "speculative"
+  },
+  {
     "id": "fnftp-fnftp-geojson",
     "title": "FNFTP",
     "namespace": "fnftp",

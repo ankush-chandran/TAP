@@ -10,6 +10,8 @@ const NAMESPACES = {
   places:      { tier: 'snapshot',    color: '#f43f5e' },
   networks:    { tier: 'snapshot',    color: '#6366f1' },
   scenarios:   { tier: 'speculative', color: '#0d9488' },
+  school:      { tier: 'speculative', color: '#b72323ff' },
+  thesis:      { tier: 'speculative', color: '#ec4899' },
   fnftp:       { tier: 'snapshot',    color: '#f87171' },
   pointclouds: { tier: 'snapshot',    color: '#7c3aed' },
   live:        { tier: 'live',        color: '#16a34a' },

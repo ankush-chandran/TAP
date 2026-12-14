@@ -9,6 +9,7 @@ if not exist "data\fnftp" mkdir "data\fnftp"
 if not exist "data\live" mkdir "data\live"
 if not exist "data\projects" mkdir "data\projects"
 if not exist "data\pointclouds" mkdir "data\pointclouds"
+if not exist "data\thesis" mkdir "data\thesis"
 
 echo Scanning data folders and updating layers.json...
 pushd site
