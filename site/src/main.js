@@ -22,7 +22,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v8';
+const STORAGE_KEY = 'atlas_site_config_v9';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -82,7 +82,8 @@ const map = new maplibregl.Map({
   antialias: true
 });
 
-const deckOverlay = new MapboxOverlay({ interleaved: true, layers: [] });
+// interleaved: false keeps Deck.gl point clouds on their own canvas so Map Saturation never dulls them
+const deckOverlay = new MapboxOverlay({ interleaved: false, layers: [] });
 map.addControl(deckOverlay);
 
 const northNeedle = document.getElementById('north-needle');
@@ -106,7 +107,7 @@ map.on('zoom', syncZoomScale);
 map.on('load', syncZoomScale);
 
 // =========================================================
-// 3. DATA COLLECTIONS, SCHOOL SUBTYPES, POINT CLOUDS & STYLES
+// 3. DATA COLLECTIONS, SCHOOL THESIS THEMES, POINT CLOUDS & STYLES
 // =========================================================
 function defaultLayerStyle(color = '#2563eb', extra = {}) {
   return {
@@ -118,9 +119,9 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     tooltipFields: ['name', 'description'],
     ttTheme: 'dark', ttFont: 'sans', ttFontSize: 12, ttBoxWidth: 230, ttPadding: 8, ttRadius: 10, ttDelay: 1.0,
     clickZoom: null, clickPitch: null, clickBearing: null,
-    lensSaturation: 1.35,
-    // Thesis radial/pulsing controls (School -> thesis subtype)
-    thesisDotSize: 18, thesisOpacity: 0.58, thesisRadialSpread: 78, thesisPulseSpeed: 3.2,
+    lensSaturation: 1.15,
+    // School -> thesis web/pulse controls
+    thesisDotSize: 15, thesisOpacity: 0.56, thesisRadialSpread: 88, thesisPulseSpeed: 3.2, thesisLinkRadius: 270,
     // Point cloud & volume clipping controls
     pcPointSize: 2.5, pcSparseness: 1, pcSaturation: 1.0, pcMinZoom: ATLAS_TUNING.pointCloudMinZoom,
     clipVolumeType: 'none', clipSizeX: 120, clipSizeY: 120, clipSizeZ: 120, clipRadius: 80, clipHeight: 120,
@@ -138,20 +139,19 @@ const PLACE_DUMMY_GEOJSON = {
   ]
 };
 
-// School category macro-themes for normalizing untrusted Thesis category fields
+// Understated yet bright accent shades on a predominantly B&W architectural canvas
 const THESIS_THEMES = [
-  { id: 'ecology',  label: 'Ecology & Water',           color: '#14b8a6', keywords: ['ecolog', 'water', 'creek', 'mangrove', 'wetland', 'river', 'flood', 'landscape', 'nature', 'biodiv', 'green', 'forest'] },
-  { id: 'housing',  label: 'Housing & Domesticity',     color: '#f97316', keywords: ['hous', 'home', 'domest', 'co-living', 'slum', 'redevelop', 'chawl', 'shelter', 'resid', 'communit', 'neighbourhood'] },
-  { id: 'civic',    label: 'Public Realm & Civic',      color: '#ec4899', keywords: ['public', 'civic', 'market', 'street', 'plaza', 'commons', 'social', 'institution', 'school', 'library', 'health', 'cultural'] },
-  { id: 'mobility', label: 'Mobility & Infrastructure', color: '#6366f1', keywords: ['mobil', 'transit', 'station', 'rail', 'metro', 'road', 'highway', 'infra', 'transport', 'pedestrian', 'walk', 'bridge'] },
-  { id: 'heritage', label: 'Heritage & Memory',         color: '#eab308', keywords: ['herit', 'conserv', 'memory', 'histor', 'craft', 'vernacular', 'identit', 'archive', 'temple', 'fort', 'gaothan'] },
-  { id: 'climate',  label: 'Climate & Materiality',     color: '#0ea5e9', keywords: ['climat', 'heat', 'uhi', 'energy', 'carbon', 'material', 'waste', 'circular', 'resilien', 'sustain', 'thermal'] }
+  { id: 'housing',        label: 'Housing & Domesticity',     color: '#e07a5f', keywords: ['housing', 'residential', 'res-comm', 'modular', 'home', 'domestic', 'chawl', 'co-living'] },
+  { id: 'ecology',        label: 'Ecology & Agriculture',     color: '#2a9d8f', keywords: ['ecological', 'ecology', 'agricultural', 'agro', 'water', 'creek', 'mangrove', 'wetland', 'landscape', 'nature'] },
+  { id: 'public',         label: 'Public Realm & Civic',      color: '#e63946', keywords: ['public realm', 'public', 'institutional', 'sports', 'hospitality', 'civic', 'market', 'cultural', 'educational'] },
+  { id: 'healthcare',     label: 'Healthcare & Care',         color: '#00a8e8', keywords: ['healthcare', 'health', 'medical', 'hospital', 'care', 'clinic'] },
+  { id: 'infrastructure', label: 'Infrastructure & Mobility', color: '#6366f1', keywords: ['infrastructure', 'mobility', 'transit', 'station', 'commute', 'highway', 'rail', 'metro', 'transport'] }
 ];
-const THESIS_FALLBACK = { id: 'unclassified', label: 'Unclassified (Review)', color: '#64748b' };
+const THESIS_FALLBACK = { id: 'unclassified', label: 'Other / Review', color: '#475569' };
 
 function pickProp(props, candidates, fallback = '') {
   if (!props) return fallback;
-  const mapLower = Object.fromEntries(Object.entries(props).map(([k, v]) => [k.toLowerCase(), v]));
+  const mapLower = Object.fromEntries(Object.entries(props).map(([k, v]) => [k.trim().toLowerCase(), v]));
   for (const key of candidates) {
     const val = mapLower[key];
     if (val != null && String(val).trim() !== '') return String(val).trim();
@@ -160,11 +160,11 @@ function pickProp(props, candidates, fallback = '') {
 }
 
 function resolveThesisMeta(props) {
-  const student     = pickProp(props, ['student', 'student_name', 'author', 'name'], 'Thesis Student');
-  const topic       = pickProp(props, ['topic', 'title', 'thesis_title', 'project'], 'Untitled Thesis');
+  const student     = pickProp(props, ['student name', 'student_name', 'student', 'author', 'name'], 'Thesis Student');
+  const topic       = pickProp(props, ['thesis title', 'thesis_title', 'topic', 'title', 'project'], 'Untitled Thesis');
   const description = pickProp(props, ['description', 'abstract', 'summary', 'brief', 'desc'], '');
   const location    = pickProp(props, ['location', 'site', 'place', 'area', 'precinct'], '');
-  const rawCategory = pickProp(props, ['category', 'theme', 'domain', 'typology', 'concern'], '');
+  const rawCategory = pickProp(props, ['category', 'theme', 'domain', 'typology'], '');
 
   const primaryText = rawCategory.toLowerCase();
   const contextText = `${rawCategory} ${topic} ${description}`.toLowerCase();
@@ -182,17 +182,16 @@ let repoGeojsonItems = [];
 let repoPointCloudItems = [];
 const pointCloudRevealedByClick = new Map();
 
-// lensCollections.school holds non-thesis School subtypes (e.g., studio); schoolThesisCollections holds thesis subtype
 const lensCollections = { place: [PLACE_DUMMY_GEOJSON], networks: [], school: [] };
 const schoolThesisCollections = [];
 const fnftpCollections = [];
 let activeThesisCategoryFilter = null;
 
 const lensLayerStyles = {
-  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.4 }),
-  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.4 }),
-  school:   defaultLayerStyle('#0d9488', { showTooltip: true, lensSaturation: 1.4, thesisDotSize: 18, thesisOpacity: 0.58, thesisRadialSpread: 78, thesisPulseSpeed: 3.2 }),
-  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.4 })
+  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.2 }),
+  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.2 }),
+  school:   defaultLayerStyle('#0f172a', { showTooltip: true, lensSaturation: 1.15, thesisDotSize: 15, thesisOpacity: 0.56, thesisRadialSpread: 88, thesisPulseSpeed: 3.2, thesisLinkRadius: 270 }),
+  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.2 })
 };
 
 const layerMetaMap = new Map();
@@ -200,7 +199,7 @@ const baselineIds = [];
 
 function syncLensFeatureSaturation() {
   const activeMode = state.lensMode;
-  const sat = activeMode && lensLayerStyles[activeMode]?.lensSaturation != null ? lensLayerStyles[activeMode].lensSaturation : 1.35;
+  const sat = activeMode && lensLayerStyles[activeMode]?.lensSaturation != null ? lensLayerStyles[activeMode].lensSaturation : 1.15;
   document.documentElement.style.setProperty('--lens-feature-saturation', sat);
 }
 
@@ -609,6 +608,7 @@ function applyBasemapStyle(bm) {
   if (!bm) return;
   if (bm.opacity != null) document.documentElement.style.setProperty('--map-opacity', bm.opacity);
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
+  if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
   if (bm.lensSize != null) { document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`); ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2; }
   if (bm.edgeScale != null && map.getLayer('atlas-building-ink-edges')) {
@@ -693,7 +693,6 @@ function getEffectiveSchoolSubtype(item) {
   if (ov.subtype && ov.subtype !== 'auto') return ov.subtype;
   const hay = `${item.namespace || ''} ${item.url || ''} ${item.id || ''}`.toLowerCase();
   if (hay.includes('thesis')) return 'thesis';
-  if (hay.includes('studio') || hay.includes('scenarios')) return 'studio';
   return 'studio';
 }
 
@@ -725,8 +724,7 @@ function rebuildDynamicCollections() {
     if (target === 'place') lensCollections.place.push(geojson);
     else if (target === 'networks') lensCollections.networks.push(geojson);
     else if (target === 'school') {
-      const subtype = getEffectiveSchoolSubtype(item);
-      if (subtype === 'thesis') schoolThesisCollections.push(geojson);
+      if (getEffectiveSchoolSubtype(item) === 'thesis') schoolThesisCollections.push(geojson);
       else lensCollections.school.push(geojson);
     } else if (target === 'fnftp') fnftpCollections.push(geojson);
     else {
@@ -831,9 +829,11 @@ async function loadRepoLayers() {
 }
 
 // =========================================================
-// 6. UNIFIED DISCOVERY LENS (Place, Networks, School) + FNFTP
+// 6. UNIFIED DISCOVERY LENS (Place, Networks, School) + THESIS WEB
 // =========================================================
 const state = { viewMode: 'axo', showBaseline: true, lensMode: null, activePointKey: null, mouseX: -999, mouseY: -999 };
+const webCursor = { x: -999, y: -999 };
+let webAnimFrame = null;
 
 function forwardWheelToMap(el) {
   el.addEventListener('wheel', ev => {
@@ -846,6 +846,7 @@ function forwardWheelToMap(el) {
 }
 
 const lensSvg = document.getElementById('lens-svg');
+const thesisWebSvg = document.getElementById('thesis-web-svg');
 const lensPointsOverlay = document.getElementById('lens-points-overlay');
 const fnftpOverlay = document.getElementById('fnftp-overlay');
 const thesisOverlay = document.getElementById('thesis-overlay');
@@ -964,7 +965,14 @@ function renderLensFeatures() {
   updateLens();
 }
 
-// School -> Thesis Subtype Renderer (Translucent Category Pulses + Radial Lens Satellites)
+// School -> Thesis Subtype: Monochrome Web Filaments + Category Accent Orbs
+const THESIS_TAG_OFFSETS = [
+  { key: 'topic',       cls: 'tag-title',   angle: -78,  mult: 1.05, delay: 0 },
+  { key: 'student',     cls: 'tag-student', angle: -18,  mult: 1.15, delay: 50 },
+  { key: 'rawCategory', cls: 'tag-cat',     angle: 162,  mult: 1.08, delay: 95 },
+  { key: 'location',    cls: 'tag-loc',     angle: 32,   mult: 1.02, delay: 140 }
+];
+
 function renderThesisLegend() {
   if (state.lensMode !== 'school' || !thesisEntries.length) {
     thesisLegendEl.classList.remove('show');
@@ -972,7 +980,7 @@ function renderThesisLegend() {
   }
   const counts = new Map();
   thesisEntries.forEach(e => counts.set(e.meta.theme.id, (counts.get(e.meta.theme.id) || 0) + 1));
-  thesisLegendEl.innerHTML = '<div class="legend-title">School · Thesis Themes</div>';
+  thesisLegendEl.innerHTML = '<div class="legend-title">School · Thesis Categories</div>';
   const allThemes = [...THESIS_THEMES, THESIS_FALLBACK].filter(t => counts.has(t.id));
 
   allThemes.forEach(theme => {
@@ -992,10 +1000,15 @@ function renderThesisLegend() {
 function renderSchoolThesisPoints() {
   thesisOverlay.innerHTML = '';
   thesisEntries = [];
-  if (state.lensMode !== 'school') { thesisLegendEl.classList.remove('show'); return; }
+  if (state.lensMode !== 'school') {
+    thesisLegendEl.classList.remove('show');
+    thesisWebSvg.style.display = 'none';
+    thesisWebSvg.innerHTML = '';
+    return;
+  }
 
   const style = lensLayerStyles.school;
-  const spread = Number(style.thesisRadialSpread ?? 78);
+  const spread = Number(style.thesisRadialSpread ?? 88);
   const baseDur = Number(style.thesisPulseSpeed ?? 3.2);
   let idx = 0;
 
@@ -1011,40 +1024,38 @@ function renderSchoolThesisPoints() {
       const el = document.createElement('div');
       el.className = `thesis-node ${meta.theme.id === 'unclassified' ? 'unclassified' : ''}`;
       el.style.setProperty('--t-color', meta.theme.color);
-      el.style.setProperty('--t-size', `${style.thesisDotSize ?? 18}px`);
-      el.style.setProperty('--t-opacity', String(style.thesisOpacity ?? 0.58));
+      el.style.setProperty('--t-size', `${style.thesisDotSize ?? 15}px`);
+      el.style.setProperty('--t-opacity', String(style.thesisOpacity ?? 0.56));
       el.style.setProperty('--t-radial', `${spread}px`);
       el.style.setProperty('--pulse-delay', `${-(Math.random() * baseDur).toFixed(2)}s`);
       el.style.setProperty('--pulse-dur', `${(baseDur * (0.8 + Math.random() * 0.45)).toFixed(2)}s`);
 
-      const halo = document.createElement('div'); halo.className = 'thesis-halo';
       const orb = document.createElement('div'); orb.className = 'thesis-orb';
-      el.append(halo, orb);
+      el.appendChild(orb);
 
-      const petalsData = [
-        { text: meta.topic, cls: 'petal-topic', angle: -90, delay: 0 },
-        { text: meta.student, cls: 'petal-student', angle: -15, delay: 55 },
-        { text: `${meta.rawCategory}${meta.inferred ? ' *' : ''}`, cls: 'petal-cat', angle: 165, delay: 110 },
-        { text: meta.location || 'Click for brief', cls: 'petal-loc', angle: 35, delay: 160 }
-      ];
-      petalsData.forEach(p => {
-        const rad = (p.angle * Math.PI) / 180;
-        const petal = document.createElement('div');
-        petal.className = `thesis-petal ${p.cls}`;
-        petal.textContent = p.text;
-        petal.style.setProperty('--dx', `${(Math.cos(rad) * spread).toFixed(1)}px`);
-        petal.style.setProperty('--dy', `${(Math.sin(rad) * spread).toFixed(1)}px`);
-        petal.style.setProperty('--petal-delay', `${p.delay}ms`);
-        el.appendChild(petal);
+      const tagVectors = [];
+      THESIS_TAG_OFFSETS.forEach(cfg => {
+        const val = cfg.key === 'location' ? (meta.location || 'Click for brief') : meta[cfg.key];
+        const rad = (cfg.angle * Math.PI) / 180;
+        const dx = Math.cos(rad) * spread * cfg.mult;
+        const dy = Math.sin(rad) * spread * cfg.mult;
+        tagVectors.push({ dx, dy });
+
+        const tag = document.createElement('div');
+        tag.className = `thesis-tag ${cfg.cls}`;
+        tag.textContent = val;
+        tag.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+        tag.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+        tag.style.setProperty('--tag-delay', `${cfg.delay}ms`);
+        el.appendChild(tag);
       });
 
       const detail = document.createElement('div');
-      detail.className = 'thesis-detail';
-      applyTooltipBoxStyle(detail, style);
+      detail.className = 'thesis-detail tt-box';
       detail.innerHTML = `
-        <div style="font-weight:700;margin-bottom:3px;">${meta.topic}</div>
-        <div style="font-size:0.9em;opacity:0.8;margin-bottom:5px;">${meta.student}${meta.location ? ` · ${meta.location}` : ''}</div>
-        <div style="font-size:0.92em;line-height:1.45;">${meta.description || 'No description provided.'}</div>
+        <div style="font-weight:700;margin-bottom:3px;font-size:1.05em;">${meta.topic}</div>
+        <div style="font-size:0.88em;color:#475569;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.04em;">${meta.student} · ${meta.rawCategory}${meta.location ? ` · ${meta.location}` : ''}</div>
+        <div style="font-size:0.92em;line-height:1.48;color:#1e293b;">${meta.description || 'No description provided.'}</div>
       `;
       el.appendChild(detail);
 
@@ -1057,7 +1068,7 @@ function renderSchoolThesisPoints() {
 
       forwardWheelToMap(el);
       thesisOverlay.appendChild(el);
-      thesisEntries.push({ key, coords: coord, el, meta });
+      thesisEntries.push({ key, coords: coord, el, meta, tagVectors, screenX: -999, screenY: -999 });
     };
 
     if (g.type === 'Point') addThesisNode(g.coordinates);
@@ -1066,7 +1077,99 @@ function renderSchoolThesisPoints() {
 
   schoolThesisCollections.forEach(processFeature);
   renderThesisLegend();
+  startThesisWebLoop();
   updateLens();
+}
+
+// Continuous 60fps damped web renderer: leader filaments + proximity category links trailing the mouse
+function renderThesisWebFrame() {
+  if (state.lensMode !== 'school' || !thesisEntries.length) {
+    thesisWebSvg.style.display = 'none';
+    thesisWebSvg.innerHTML = '';
+    webAnimFrame = null;
+    return;
+  }
+
+  // Smooth elastic cursor lag so web links trail the mouse organically
+  if (state.mouseX >= 0 && state.mouseY >= 0) {
+    if (webCursor.x < 0) { webCursor.x = state.mouseX; webCursor.y = state.mouseY; }
+    else {
+      webCursor.x += (state.mouseX - webCursor.x) * 0.14;
+      webCursor.y += (state.mouseY - webCursor.y) * 0.14;
+    }
+  }
+
+  thesisWebSvg.style.display = 'block';
+  const style = lensLayerStyles.school;
+  const linkRadius = Number(style.thesisLinkRadius ?? 270);
+  const parts = [];
+
+  // 1. Hairline leader web lines from active/lensed orbs to their typographic tags
+  const nearbyByTheme = new Map();
+
+  for (const entry of thesisEntries) {
+    if (entry.el.classList.contains('dimmed')) continue;
+    const x = entry.screenX, y = entry.screenY;
+    if (x < -100 || y < -100) continue;
+
+    const isExpanded = entry.el.classList.contains('lensed') || entry.el.classList.contains('is-active');
+    if (isExpanded) {
+      for (const v of entry.tagVectors) {
+        const tx = x + v.dx, ty = y + v.dy;
+        const mx = x + v.dx * 0.45, my = y + v.dy * 0.18;
+        parts.push(`<path d="M${x.toFixed(1)},${y.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="0.9" stroke-opacity="0.72" />`);
+        parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2" fill="${entry.meta.theme.color}" stroke="#0f172a" stroke-width="0.7" />`);
+      }
+    }
+
+    if (webCursor.x >= 0 && webCursor.y >= 0) {
+      const dist = Math.hypot(x - webCursor.x, y - webCursor.y);
+      if (dist <= linkRadius) {
+        const tid = entry.meta.theme.id;
+        if (!nearbyByTheme.has(tid)) nearbyByTheme.set(tid, []);
+        nearbyByTheme.get(tid).push({ entry, dist });
+      }
+    }
+  }
+
+  // 2. Proximity category web: when 2+ nearby theses share a category, link them & bend gently toward the cursor
+  nearbyByTheme.forEach(group => {
+    if (group.length < 2) return;
+    group.sort((a, b) => a.dist - b.dist);
+    const activeGroup = group.slice(0, 6);
+    const themeColor = activeGroup[0].entry.meta.theme.color;
+
+    for (let i = 0; i < activeGroup.length; i++) {
+      const a = activeGroup[i].entry;
+      const proxA = 1 - activeGroup[i].dist / linkRadius;
+
+      // Delicate magnetic filament toward trailing cursor
+      const cMx = (a.screenX + webCursor.x) / 2, cMy = (a.screenY + webCursor.y) / 2;
+      parts.push(`<path d="M${a.screenX.toFixed(1)},${a.screenY.toFixed(1)} L${cMx.toFixed(1)},${cMy.toFixed(1)} L${webCursor.x.toFixed(1)},${webCursor.y.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="0.65" stroke-dasharray="2 4" stroke-opacity="${(proxA * 0.38).toFixed(2)}" />`);
+
+      // Curved web link between pairs of same-category theses pulled slightly toward the mouse
+      for (let j = i + 1; j < activeGroup.length; j++) {
+        const b = activeGroup[j].entry;
+        const prox = Math.min(proxA, 1 - activeGroup[j].dist / linkRadius);
+        const midX = (a.screenX + b.screenX) / 2;
+        const midY = (a.screenY + b.screenY) / 2;
+        const pull = 0.28 * prox;
+        const ctrlX = midX + (webCursor.x - midX) * pull;
+        const ctrlY = midY + (webCursor.y - midY) * pull;
+
+        parts.push(`<path d="M${a.screenX.toFixed(1)},${a.screenY.toFixed(1)} Q${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${b.screenX.toFixed(1)},${b.screenY.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="1.05" stroke-opacity="${(0.18 + prox * 0.55).toFixed(2)}" />`);
+        parts.push(`<circle cx="${ctrlX.toFixed(1)}" cy="${ctrlY.toFixed(1)}" r="2.2" fill="${themeColor}" fill-opacity="${(0.35 + prox * 0.6).toFixed(2)}" />`);
+      }
+    }
+  });
+
+  thesisWebSvg.innerHTML = parts.join('');
+  webAnimFrame = requestAnimationFrame(renderThesisWebFrame);
+}
+
+function startThesisWebLoop() {
+  if (webAnimFrame) cancelAnimationFrame(webAnimFrame);
+  webAnimFrame = requestAnimationFrame(renderThesisWebFrame);
 }
 
 function renderFnftpPoints() {
@@ -1159,15 +1262,16 @@ function updateLens() {
     });
 
     if (state.lensMode === 'school') {
-      thesisEntries.forEach(({ key, coords, el }) => {
-        const pt = map.project(coords);
-        el.style.left = `${pt.x}px`; el.style.top = `${pt.y}px`;
-        const isActive = state.activePointKey === key;
-        el.classList.toggle('is-active', isActive);
+      thesisEntries.forEach(entry => {
+        const pt = map.project(entry.coords);
+        entry.screenX = pt.x; entry.screenY = pt.y;
+        entry.el.style.left = `${pt.x}px`; entry.el.style.top = `${pt.y}px`;
+        const isActive = state.activePointKey === entry.key;
+        entry.el.classList.toggle('is-active', isActive);
         const dist = Math.hypot(pt.x - state.mouseX, pt.y - state.mouseY);
         if (dist < closestDist) closestDist = dist;
         const inside = dist < ATLAS_TUNING.lensRadiusPx;
-        el.classList.toggle('lensed', inside);
+        entry.el.classList.toggle('lensed', inside);
         if (inside) foundInside = true;
       });
     }
@@ -1368,9 +1472,10 @@ function openStyleEditor(kind, id, keepOpen = false) {
   if (kind === 'basemap') {
     document.getElementById('style-title').textContent = 'Edit Base Map & Lens';
     const cur = {
-      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.72,
-      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.06,
-      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 2.2,
+      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.75,
+      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.08,
+      saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
+      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 6.5,
       lensSize: ATLAS_TUNING.lensRadiusPx * 2, edgeScale: 1.0, clipToLens: false,
       ...(workingConfig.styles.basemap || {})
     };
@@ -1386,7 +1491,8 @@ function openStyleEditor(kind, id, keepOpen = false) {
       clipChk,
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 12, 0.2, v => { cur.lensSaturation = v; update(); }),
+      makeRangeField('Map Saturation (Outside Lens)', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
+      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 20, 0.5, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
@@ -1410,15 +1516,16 @@ function openStyleEditor(kind, id, keepOpen = false) {
     };
 
     const lensGrp = makeGroup('Lens Appearance & Saturation');
-    lensGrp.appendChild(makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.4, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); }));
+    lensGrp.appendChild(makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.15, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); }));
     styleControlsEl.appendChild(lensGrp);
 
     if (key === 'school') {
-      const thGrp = makeGroup('Thesis Subtype (Pulsing + Radial Lens)');
+      const thGrp = makeGroup('Thesis Subtype (Web + Category Links)');
       thGrp.append(
-        makeRangeField('Thesis Orb Size (px)', s.thesisDotSize ?? 18, 10, 34, 1, v => { s.thesisDotSize = v; update(); }),
-        makeRangeField('Translucency', s.thesisOpacity ?? 0.58, 0.2, 0.95, 0.02, v => { s.thesisOpacity = v; update(); }),
-        makeRangeField('Radial Spread (px)', s.thesisRadialSpread ?? 78, 45, 140, 2, v => { s.thesisRadialSpread = v; update(); }),
+        makeRangeField('Thesis Orb Size (px)', s.thesisDotSize ?? 15, 8, 30, 1, v => { s.thesisDotSize = v; update(); }),
+        makeRangeField('Translucency', s.thesisOpacity ?? 0.56, 0.2, 0.95, 0.02, v => { s.thesisOpacity = v; update(); }),
+        makeRangeField('Web Callout Spread (px)', s.thesisRadialSpread ?? 88, 50, 150, 2, v => { s.thesisRadialSpread = v; update(); }),
+        makeRangeField('Category Link Proximity (px)', s.thesisLinkRadius ?? 270, 120, 480, 10, v => { s.thesisLinkRadius = v; update(); }),
         makeRangeField('Pulse Speed (s)', s.thesisPulseSpeed ?? 3.2, 1.2, 6.0, 0.2, v => { s.thesisPulseSpeed = v; update(); })
       );
       styleControlsEl.appendChild(thGrp);
