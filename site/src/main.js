@@ -22,7 +22,7 @@ const ATLAS_TUNING = {
   configPathInRepo: 'site/public/data/site-config.json'
 };
 
-const STORAGE_KEY = 'atlas_site_config_v9';
+const STORAGE_KEY = 'atlas_site_config_v10';
 const GH_TOKEN_KEY = 'atlas_gh_token';
 
 const FONT_STACKS = {
@@ -38,12 +38,12 @@ const VIEW_PRESETS = {
 };
 
 // =========================================================
-// 1. CONFIG & STATE
+// 1. CONFIG & STATE (Includes Per-Button Layer Rules)
 // =========================================================
-let savedConfig = { extent: null, styles: {}, dataOverrides: {} };
+let savedConfig = { extent: null, styles: {}, dataOverrides: {}, modeLayerRules: {} };
 try {
   const local = localStorage.getItem(STORAGE_KEY);
-  if (local) savedConfig = { extent: null, styles: {}, dataOverrides: {}, ...JSON.parse(local) };
+  if (local) savedConfig = { extent: null, styles: {}, dataOverrides: {}, modeLayerRules: {}, ...JSON.parse(local) };
 } catch { /* ignore */ }
 
 let workingConfig = structuredClone(savedConfig);
@@ -59,7 +59,8 @@ async function syncRepoConfig() {
     savedConfig = {
       extent: savedConfig.extent || repoCfg.extent || null,
       styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) },
-      dataOverrides: { ...(repoCfg.dataOverrides || {}), ...(savedConfig.dataOverrides || {}) }
+      dataOverrides: { ...(repoCfg.dataOverrides || {}), ...(savedConfig.dataOverrides || {}) },
+      modeLayerRules: { ...(repoCfg.modeLayerRules || {}), ...(savedConfig.modeLayerRules || {}) }
     };
     workingConfig = structuredClone(savedConfig);
     if (workingConfig.extent) map.jumpTo(workingConfig.extent);
@@ -82,7 +83,6 @@ const map = new maplibregl.Map({
   antialias: true
 });
 
-// interleaved: false keeps Deck.gl point clouds on their own canvas so Map Saturation never dulls them
 const deckOverlay = new MapboxOverlay({ interleaved: false, layers: [] });
 map.addControl(deckOverlay);
 
@@ -120,9 +120,7 @@ function defaultLayerStyle(color = '#2563eb', extra = {}) {
     ttTheme: 'dark', ttFont: 'sans', ttFontSize: 12, ttBoxWidth: 230, ttPadding: 8, ttRadius: 10, ttDelay: 1.0,
     clickZoom: null, clickPitch: null, clickBearing: null,
     lensSaturation: 1.15,
-    // School -> thesis web/pulse controls
     thesisDotSize: 15, thesisOpacity: 0.56, thesisRadialSpread: 88, thesisPulseSpeed: 3.2, thesisLinkRadius: 270,
-    // Point cloud & volume clipping controls
     pcPointSize: 2.5, pcSparseness: 1, pcSaturation: 1.0, pcMinZoom: ATLAS_TUNING.pointCloudMinZoom,
     clipVolumeType: 'none', clipSizeX: 120, clipSizeY: 120, clipSizeZ: 120, clipRadius: 80, clipHeight: 120,
     ...extra
@@ -139,7 +137,6 @@ const PLACE_DUMMY_GEOJSON = {
   ]
 };
 
-// Understated yet bright accent shades on a predominantly B&W architectural canvas
 const THESIS_THEMES = [
   { id: 'housing',        label: 'Housing & Domesticity',     color: '#e07a5f', keywords: ['housing', 'residential', 'res-comm', 'modular', 'home', 'domestic', 'chawl', 'co-living'] },
   { id: 'ecology',        label: 'Ecology & Agriculture',     color: '#2a9d8f', keywords: ['ecological', 'ecology', 'agricultural', 'agro', 'water', 'creek', 'mangrove', 'wetland', 'landscape', 'nature'] },
@@ -188,18 +185,48 @@ const fnftpCollections = [];
 let activeThesisCategoryFilter = null;
 
 const lensLayerStyles = {
-  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.2 }),
-  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.2 }),
-  school:   defaultLayerStyle('#0f172a', { showTooltip: true, lensSaturation: 1.15, thesisDotSize: 15, thesisOpacity: 0.56, thesisRadialSpread: 88, thesisPulseSpeed: 3.2, thesisLinkRadius: 270 }),
-  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.2 })
+  place:    defaultLayerStyle('#f43f5e', { showTooltip: false, ttFontSize: 11, ttPadding: 5, lensSaturation: 1.15 }),
+  networks: defaultLayerStyle('#6366f1', { showTooltip: true, lensSaturation: 1.15 }),
+  school:   defaultLayerStyle('#0f172a', { showTooltip: true, lensSaturation: 1.1, thesisDotSize: 15, thesisOpacity: 0.56, thesisRadialSpread: 88, thesisPulseSpeed: 3.2, thesisLinkRadius: 270 }),
+  fnftp:    defaultLayerStyle('#f87171', { showTooltip: true, tooltipFields: ['name', 'description'], dotSize: 14, lensSaturation: 1.15 })
 };
 
 const layerMetaMap = new Map();
 const baselineIds = [];
 
+// Per-button layer visibility rule: 'off' | 'lens' | 'always'
+function getLayerRuleForMode(modeKey, layerId) {
+  const custom = workingConfig.modeLayerRules?.[modeKey]?.[layerId];
+  if (custom === 'off' || custom === 'lens' || custom === 'always') return custom;
+
+  const info = layerMetaMap.get(layerId);
+  if (modeKey === 'baseline') {
+    if (!info || !info.visible) return 'off';
+    return info.style.clipToLens ? 'lens' : 'always';
+  }
+  // When School, Place, Networks, or FNFTP is active, baseline layers (like roads) default to OFF
+  return 'off';
+}
+
+function setLayerRuleForMode(modeKey, layerId, rule) {
+  if (!workingConfig.modeLayerRules[modeKey]) workingConfig.modeLayerRules[modeKey] = {};
+  workingConfig.modeLayerRules[modeKey][layerId] = rule;
+  if (modeKey === 'baseline') {
+    const info = layerMetaMap.get(layerId);
+    if (info) {
+      info.visible = rule !== 'off';
+      info.style.clipToLens = rule === 'lens';
+      workingConfig.styles[layerId] = { ...info.style };
+    }
+  }
+  hasUnsavedChanges = true;
+  renderBaselineOrbit();
+  syncBaselineLensVisibility();
+}
+
 function syncLensFeatureSaturation() {
   const activeMode = state.lensMode;
-  const sat = activeMode && lensLayerStyles[activeMode]?.lensSaturation != null ? lensLayerStyles[activeMode].lensSaturation : 1.15;
+  const sat = activeMode && lensLayerStyles[activeMode]?.lensSaturation != null ? lensLayerStyles[activeMode].lensSaturation : 1.1;
   document.documentElement.style.setProperty('--lens-feature-saturation', sat);
 }
 
@@ -217,18 +244,10 @@ function adjustColorSaturation(r, g, b, satFactor) {
 
 function isPointInsideVolume(x, y, z, vol) {
   if (!vol || !vol.clipVolumeType || vol.clipVolumeType === 'none') return true;
-  if (vol.clipVolumeType === 'cube') {
-    const half = (Number(vol.clipSizeX) || 120) / 2;
-    return Math.abs(x) <= half && Math.abs(y) <= half && Math.abs(z) <= half;
-  }
-  if (vol.clipVolumeType === 'cuboid') {
-    const hx = (Number(vol.clipSizeX) || 120) / 2, hy = (Number(vol.clipSizeY) || 120) / 2, hz = (Number(vol.clipSizeZ) || 120) / 2;
-    return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z) <= hz;
-  }
+  if (vol.clipVolumeType === 'cube') { const h = (Number(vol.clipSizeX) || 120) / 2; return Math.abs(x) <= h && Math.abs(y) <= h && Math.abs(z) <= h; }
+  if (vol.clipVolumeType === 'cuboid') { return Math.abs(x) <= (Number(vol.clipSizeX) || 120) / 2 && Math.abs(y) <= (Number(vol.clipSizeY) || 120) / 2 && Math.abs(z) <= (Number(vol.clipSizeZ) || 120) / 2; }
   if (vol.clipVolumeType === 'sphere') return Math.hypot(x, y, z) <= (Number(vol.clipRadius) || 80);
-  if (vol.clipVolumeType === 'cylinder') {
-    return Math.hypot(x, y) <= (Number(vol.clipRadius) || 80) && Math.abs(z) <= (Number(vol.clipHeight) || 120) / 2;
-  }
+  if (vol.clipVolumeType === 'cylinder') return Math.hypot(x, y) <= (Number(vol.clipRadius) || 80) && Math.abs(z) <= (Number(vol.clipHeight) || 120) / 2;
   return true;
 }
 
@@ -288,9 +307,7 @@ function parsePlyBuffer(arrayBuffer) {
 
   const normalizeColor = (val, type) => {
     if (!Number.isFinite(val)) return 128;
-    if ((type === 'float' || type === 'float32' || type === 'double' || type === 'float64') && val >= 0 && val <= 1) {
-      return Math.max(0, Math.min(255, Math.round(val * 255)));
-    }
+    if ((type === 'float' || type === 'float32' || type === 'double' || type === 'float64') && val >= 0 && val <= 1) return Math.max(0, Math.min(255, Math.round(val * 255)));
     return Math.max(0, Math.min(255, Math.round(val)));
   };
 
@@ -448,9 +465,10 @@ function applyTooltipBoxStyle(el, s) {
 }
 
 // =========================================================
-// 4. BASELINE GEOJSON LAYERS (Reliable Load + Lens Clipping)
+// 4. BASELINE GEOJSON LAYERS (Per-Mode Visibility & Lens Scope)
 // =========================================================
 const tooltipEl = document.getElementById('attr-tooltip');
+const outsideFilterEl = document.getElementById('outside-lens-filter');
 let ttTimer = null, ttActiveKey = null, ttPos = { x: 0, y: 0 };
 
 function renderTooltipNow(props, style) {
@@ -467,9 +485,7 @@ function renderTooltipNow(props, style) {
 
 function showAttrTooltip(x, y, props, style, key = 'default') {
   ttPos = { x, y };
-  if (tooltipEl.style.display === 'block' && ttActiveKey === key) {
-    tooltipEl.style.left = `${x + 14}px`; tooltipEl.style.top = `${y + 14}px`; return;
-  }
+  if (tooltipEl.style.display === 'block' && ttActiveKey === key) { tooltipEl.style.left = `${x + 14}px`; tooltipEl.style.top = `${y + 14}px`; return; }
   if (ttActiveKey !== key) {
     clearTimeout(ttTimer); tooltipEl.style.display = 'none'; ttActiveKey = key;
     const delayMs = Math.max(0, Number(style.ttDelay ?? 1.0) * 1000);
@@ -480,7 +496,7 @@ function showAttrTooltip(x, y, props, style, key = 'default') {
 
 function hideAttrTooltip() { clearTimeout(ttTimer); ttTimer = null; ttActiveKey = null; tooltipEl.style.display = 'none'; }
 
-function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible' } = {}) {
+function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible', namespace = 'baseline' } = {}) {
   const srcId = `src-${id}`;
   if (map.getSource(srcId)) {
     const existing = layerMetaMap.get(id);
@@ -519,7 +535,7 @@ function addStyledGeoJson(id, title, geojson, baseColor, { initialVis = 'visible
     map.on('mouseleave', `${srcId}-pt`, hideAttrTooltip);
   }
 
-  layerMetaMap.set(id, { id, title, srcId, geom, propKeys, rawGeojson: geojson, style, subLayerIds, visible: initialVis === 'visible' });
+  layerMetaMap.set(id, { id, title, namespace, srcId, geom, propKeys, rawGeojson: geojson, style, subLayerIds, visible: initialVis === 'visible' });
   applyGeoLayerStyle(id, style);
 }
 
@@ -550,8 +566,7 @@ function setGeoLayerVisibility(id, visible) {
   const info = layerMetaMap.get(id);
   if (!info) return;
   info.visible = visible;
-  if (!visible) { info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none'); }); return; }
-  syncBaselineLensVisibility();
+  setLayerRuleForMode('baseline', id, visible ? (info.style.clipToLens ? 'lens' : 'always') : 'off');
 }
 
 function getAllCoordsFromGeometry(geom, out = []) {
@@ -581,26 +596,55 @@ function doesFeatureTouchLens(feat, radiusPx) {
   return false;
 }
 
+function syncOutsideCutout(lensVisible) {
+  if (lensVisible && state.mouseX >= 0 && state.mouseY >= 0) {
+    document.documentElement.style.setProperty('--lens-x', `${state.mouseX}px`);
+    document.documentElement.style.setProperty('--lens-y', `${state.mouseY}px`);
+    document.documentElement.style.setProperty('--lens-r', `${ATLAS_TUNING.lensRadiusPx}px`);
+    outsideFilterEl.classList.add('has-cutout');
+  } else {
+    outsideFilterEl.classList.remove('has-cutout');
+  }
+}
+
 function syncBaselineLensVisibility() {
-  const anyClipped = baselineIds.some(id => { const info = layerMetaMap.get(id); return info && info.visible && Boolean(info.style.clipToLens); });
+  const activeModeKey = state.lensMode || 'baseline';
+  const anyClippedInBaseline = activeModeKey === 'baseline' && state.showBaseline && baselineIds.some(id => getLayerRuleForMode('baseline', id) === 'lens');
+
   if (state.lensMode === null) {
-    if (anyClipped && state.showBaseline && state.mouseX >= 0 && state.mouseY >= 0) {
+    const showBaseLens = anyClippedInBaseline && state.mouseX >= 0 && state.mouseY >= 0;
+    if (showBaseLens) {
       lensEl.style.display = 'block'; lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; lensHint.textContent = 'Sweep to reveal baseline';
     } else lensEl.style.display = 'none';
+    syncOutsideCutout(showBaseLens);
   }
+
   baselineIds.forEach(id => {
     const info = layerMetaMap.get(id), src = map.getSource(info?.srcId);
     if (!info || !src) return;
-    if (!info.visible || !state.showBaseline) { info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none'); }); return; }
-    if (!info.style.clipToLens || state.mouseX < 0 || state.mouseY < 0) {
+
+    const rule = activeModeKey === 'baseline'
+      ? (state.showBaseline ? getLayerRuleForMode('baseline', id) : 'off')
+      : getLayerRuleForMode(activeModeKey, id);
+
+    if (rule === 'off') {
+      info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none'); });
+      return;
+    }
+
+    if (rule === 'always' || state.mouseX < 0 || state.mouseY < 0) {
       if (info.rawGeojson) src.setData(info.rawGeojson);
       info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', lid.endsWith('-label') ? (info.style.labelField ? 'visible' : 'none') : 'visible'); });
       return;
     }
+
+    // rule === 'lens'
     const raw = info.rawGeojson, feats = raw?.type === 'FeatureCollection' ? raw.features || [] : raw ? [raw] : [];
     const visibleFeats = feats.filter(f => doesFeatureTouchLens(f, ATLAS_TUNING.lensRadiusPx));
     src.setData({ type: 'FeatureCollection', features: visibleFeats });
-    info.subLayerIds.forEach(lid => { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', lid.endsWith('-label') ? (visibleFeats.length && info.style.labelField ? 'visible' : 'none') : (visibleFeats.length ? 'visible' : 'none')); });
+    info.subLayerIds.forEach(lid => {
+      if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', lid.endsWith('-label') ? (visibleFeats.length && info.style.labelField ? 'visible' : 'none') : (visibleFeats.length ? 'visible' : 'none'));
+    });
   });
 }
 
@@ -610,12 +654,15 @@ function applyBasemapStyle(bm) {
   if (bm.brightness != null) document.documentElement.style.setProperty('--map-brightness', bm.brightness);
   if (bm.saturation != null) document.documentElement.style.setProperty('--map-saturation', bm.saturation);
   if (bm.lensSaturation != null) document.documentElement.style.setProperty('--lens-saturation', bm.lensSaturation);
-  if (bm.lensSize != null) { document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`); ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2; }
+  if (bm.lensSize != null) {
+    document.documentElement.style.setProperty('--lens-size', `${bm.lensSize}px`);
+    ATLAS_TUNING.lensRadiusPx = Number(bm.lensSize) / 2;
+    document.documentElement.style.setProperty('--lens-r', `${ATLAS_TUNING.lensRadiusPx}px`);
+  }
   if (bm.edgeScale != null && map.getLayer('atlas-building-ink-edges')) {
     const k = Number(bm.edgeScale);
     map.setPaintProperty('atlas-building-ink-edges', 'line-width', ['interpolate', ['linear'], ['zoom'], 13, ATLAS_TUNING.buildingEdgeWidthMin * k, 16, ATLAS_TUNING.buildingEdgeWidthMax * k]);
   }
-  if (bm.clipToLens != null) baselineIds.forEach(bid => { const info = layerMetaMap.get(bid); if (info) info.style.clipToLens = Boolean(bm.clipToLens); });
   syncBaselineLensVisibility();
 }
 
@@ -692,8 +739,7 @@ function getEffectiveSchoolSubtype(item) {
   const ov = workingConfig.dataOverrides?.[item.id] || {};
   if (ov.subtype && ov.subtype !== 'auto') return ov.subtype;
   const hay = `${item.namespace || ''} ${item.url || ''} ${item.id || ''}`.toLowerCase();
-  if (hay.includes('thesis')) return 'thesis';
-  return 'studio';
+  return hay.includes('thesis') ? 'thesis' : 'studio';
 }
 
 function getEffectiveTitle(item) { return workingConfig.dataOverrides?.[item.id]?.title || item.title; }
@@ -728,7 +774,7 @@ function rebuildDynamicCollections() {
       else lensCollections.school.push(geojson);
     } else if (target === 'fnftp') fnftpCollections.push(geojson);
     else {
-      addStyledGeoJson(item.id, title, geojson, item.color || '#2563eb', { initialVis: 'visible' });
+      addStyledGeoJson(item.id, title, geojson, item.color || '#2563eb', { initialVis: 'visible', namespace: item.namespace });
       if (!baselineIds.includes(item.id)) baselineIds.push(item.id);
     }
   }
@@ -771,10 +817,11 @@ function renderBaselineOrbit() {
   for (const id of baselineIds) {
     const info = layerMetaMap.get(id);
     if (!info) continue;
+    const isOn = getLayerRuleForMode('baseline', id) !== 'off';
     const subBtn = document.createElement('button');
-    subBtn.className = `sub-orb ${info.visible ? 'on' : ''}`;
+    subBtn.className = `sub-orb ${isOn ? 'on' : ''}`;
     subBtn.textContent = info.title;
-    subBtn.addEventListener('click', () => { const nextVis = !info.visible; setGeoLayerVisibility(id, nextVis); subBtn.classList.toggle('on', nextVis); });
+    subBtn.addEventListener('click', () => { setGeoLayerVisibility(id, !isOn); });
     const badge = document.createElement('span');
     badge.className = 'edit-badge'; badge.textContent = '✎'; badge.title = `Edit ${info.title}`;
     badge.addEventListener('click', ev => { ev.stopPropagation(); openStyleEditor('geo', id); });
@@ -965,19 +1012,15 @@ function renderLensFeatures() {
   updateLens();
 }
 
-// School -> Thesis Subtype: Monochrome Web Filaments + Category Accent Orbs
 const THESIS_TAG_OFFSETS = [
-  { key: 'topic',       cls: 'tag-title',   angle: -78,  mult: 1.05, delay: 0 },
-  { key: 'student',     cls: 'tag-student', angle: -18,  mult: 1.15, delay: 50 },
-  { key: 'rawCategory', cls: 'tag-cat',     angle: 162,  mult: 1.08, delay: 95 },
-  { key: 'location',    cls: 'tag-loc',     angle: 32,   mult: 1.02, delay: 140 }
+  { key: 'topic',       cls: 'tag-title',   angle: -78, mult: 1.05, delay: 0 },
+  { key: 'student',     cls: 'tag-student', angle: -18, mult: 1.15, delay: 50 },
+  { key: 'rawCategory', cls: 'tag-cat',     angle: 162, mult: 1.08, delay: 95 },
+  { key: 'location',    cls: 'tag-loc',     angle: 32,  mult: 1.02, delay: 140 }
 ];
 
 function renderThesisLegend() {
-  if (state.lensMode !== 'school' || !thesisEntries.length) {
-    thesisLegendEl.classList.remove('show');
-    return;
-  }
+  if (state.lensMode !== 'school' || !thesisEntries.length) { thesisLegendEl.classList.remove('show'); return; }
   const counts = new Map();
   thesisEntries.forEach(e => counts.set(e.meta.theme.id, (counts.get(e.meta.theme.id) || 0) + 1));
   thesisLegendEl.innerHTML = '<div class="legend-title">School · Thesis Categories</div>';
@@ -1037,8 +1080,7 @@ function renderSchoolThesisPoints() {
       THESIS_TAG_OFFSETS.forEach(cfg => {
         const val = cfg.key === 'location' ? (meta.location || 'Click for brief') : meta[cfg.key];
         const rad = (cfg.angle * Math.PI) / 180;
-        const dx = Math.cos(rad) * spread * cfg.mult;
-        const dy = Math.sin(rad) * spread * cfg.mult;
+        const dx = Math.cos(rad) * spread * cfg.mult, dy = Math.sin(rad) * spread * cfg.mult;
         tagVectors.push({ dx, dy });
 
         const tag = document.createElement('div');
@@ -1081,7 +1123,6 @@ function renderSchoolThesisPoints() {
   updateLens();
 }
 
-// Continuous 60fps damped web renderer: leader filaments + proximity category links trailing the mouse
 function renderThesisWebFrame() {
   if (state.lensMode !== 'school' || !thesisEntries.length) {
     thesisWebSvg.style.display = 'none';
@@ -1090,21 +1131,14 @@ function renderThesisWebFrame() {
     return;
   }
 
-  // Smooth elastic cursor lag so web links trail the mouse organically
   if (state.mouseX >= 0 && state.mouseY >= 0) {
     if (webCursor.x < 0) { webCursor.x = state.mouseX; webCursor.y = state.mouseY; }
-    else {
-      webCursor.x += (state.mouseX - webCursor.x) * 0.14;
-      webCursor.y += (state.mouseY - webCursor.y) * 0.14;
-    }
+    else { webCursor.x += (state.mouseX - webCursor.x) * 0.14; webCursor.y += (state.mouseY - webCursor.y) * 0.14; }
   }
 
   thesisWebSvg.style.display = 'block';
-  const style = lensLayerStyles.school;
-  const linkRadius = Number(style.thesisLinkRadius ?? 270);
+  const linkRadius = Number(lensLayerStyles.school.thesisLinkRadius ?? 270);
   const parts = [];
-
-  // 1. Hairline leader web lines from active/lensed orbs to their typographic tags
   const nearbyByTheme = new Map();
 
   for (const entry of thesisEntries) {
@@ -1112,11 +1146,9 @@ function renderThesisWebFrame() {
     const x = entry.screenX, y = entry.screenY;
     if (x < -100 || y < -100) continue;
 
-    const isExpanded = entry.el.classList.contains('lensed') || entry.el.classList.contains('is-active');
-    if (isExpanded) {
+    if (entry.el.classList.contains('lensed') || entry.el.classList.contains('is-active')) {
       for (const v of entry.tagVectors) {
-        const tx = x + v.dx, ty = y + v.dy;
-        const mx = x + v.dx * 0.45, my = y + v.dy * 0.18;
+        const tx = x + v.dx, ty = y + v.dy, mx = x + v.dx * 0.45, my = y + v.dy * 0.18;
         parts.push(`<path d="M${x.toFixed(1)},${y.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="0.9" stroke-opacity="0.72" />`);
         parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2" fill="${entry.meta.theme.color}" stroke="#0f172a" stroke-width="0.7" />`);
       }
@@ -1132,7 +1164,6 @@ function renderThesisWebFrame() {
     }
   }
 
-  // 2. Proximity category web: when 2+ nearby theses share a category, link them & bend gently toward the cursor
   nearbyByTheme.forEach(group => {
     if (group.length < 2) return;
     group.sort((a, b) => a.dist - b.dist);
@@ -1140,23 +1171,13 @@ function renderThesisWebFrame() {
     const themeColor = activeGroup[0].entry.meta.theme.color;
 
     for (let i = 0; i < activeGroup.length; i++) {
-      const a = activeGroup[i].entry;
-      const proxA = 1 - activeGroup[i].dist / linkRadius;
-
-      // Delicate magnetic filament toward trailing cursor
+      const a = activeGroup[i].entry, proxA = 1 - activeGroup[i].dist / linkRadius;
       const cMx = (a.screenX + webCursor.x) / 2, cMy = (a.screenY + webCursor.y) / 2;
       parts.push(`<path d="M${a.screenX.toFixed(1)},${a.screenY.toFixed(1)} L${cMx.toFixed(1)},${cMy.toFixed(1)} L${webCursor.x.toFixed(1)},${webCursor.y.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="0.65" stroke-dasharray="2 4" stroke-opacity="${(proxA * 0.38).toFixed(2)}" />`);
-
-      // Curved web link between pairs of same-category theses pulled slightly toward the mouse
       for (let j = i + 1; j < activeGroup.length; j++) {
-        const b = activeGroup[j].entry;
-        const prox = Math.min(proxA, 1 - activeGroup[j].dist / linkRadius);
-        const midX = (a.screenX + b.screenX) / 2;
-        const midY = (a.screenY + b.screenY) / 2;
-        const pull = 0.28 * prox;
-        const ctrlX = midX + (webCursor.x - midX) * pull;
-        const ctrlY = midY + (webCursor.y - midY) * pull;
-
+        const b = activeGroup[j].entry, prox = Math.min(proxA, 1 - activeGroup[j].dist / linkRadius);
+        const midX = (a.screenX + b.screenX) / 2, midY = (a.screenY + b.screenY) / 2, pull = 0.28 * prox;
+        const ctrlX = midX + (webCursor.x - midX) * pull, ctrlY = midY + (webCursor.y - midY) * pull;
         parts.push(`<path d="M${a.screenX.toFixed(1)},${a.screenY.toFixed(1)} Q${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${b.screenX.toFixed(1)},${b.screenY.toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="1.05" stroke-opacity="${(0.18 + prox * 0.55).toFixed(2)}" />`);
         parts.push(`<circle cx="${ctrlX.toFixed(1)}" cy="${ctrlY.toFixed(1)}" r="2.2" fill="${themeColor}" fill-opacity="${(0.35 + prox * 0.6).toFixed(2)}" />`);
       }
@@ -1220,6 +1241,7 @@ function updateLens() {
   const active = state.lensMode !== null;
   lensEl.style.display = active ? 'block' : 'none';
   if (active) { lensEl.style.left = `${state.mouseX}px`; lensEl.style.top = `${state.mouseY}px`; }
+  if (active) syncOutsideCutout(true);
 
   if (state.lensMode === 'fnftp') {
     lensSvg.style.display = 'none';
@@ -1374,67 +1396,141 @@ function renderDataCentreList() {
 }
 
 // =========================================================
-// 8. EDIT MODE, STYLE + SIZE + EXTENT + VOLUME + TOOLTIP EDITOR
+// 8. STRUCTURED TABBED INSPECTOR (Layers | Appearance | Camera & 3D | Tooltips)
 // =========================================================
 const popStyle = document.getElementById('pop-style');
+const styleTabsEl = document.getElementById('style-tabs');
 const styleControlsEl = document.getElementById('style-controls');
 
-function buildClippingVolumeControls(styleObj, onUpdate) {
-  const grp = makeGroup('Clipping Volume (Point Cloud)');
-  grp.appendChild(makeSelectField('Volume Shape', styleObj.clipVolumeType || 'none', ['none', 'cube', 'cuboid', 'sphere', 'cylinder'], v => { styleObj.clipVolumeType = v; onUpdate(); }));
-  if (styleObj.clipVolumeType === 'cube') grp.appendChild(makeRangeField('Cube Edge (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }));
-  else if (styleObj.clipVolumeType === 'cuboid') grp.append(
+let editorState = { kind: null, id: null, tab: 'layers' };
+
+function makeCard(title) {
+  const d = document.createElement('div'); d.className = 'ed-card';
+  if (title) d.innerHTML = `<div class="ed-card-title"><span>${title}</span></div>`;
+  return d;
+}
+function makeColorField(l, v, fn) {
+  const d = document.createElement('div'); d.className = 'field';
+  d.innerHTML = `<label>${l}</label><input type="color" value="${v}" />`;
+  d.querySelector('input').addEventListener('input', e => fn(e.target.value));
+  return d;
+}
+function makeRangeField(l, v, min, max, step, fn) {
+  const d = document.createElement('div'); d.className = 'field';
+  d.innerHTML = `<label><span>${l}</span><span class="val-pill">${v}</span></label><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" />`;
+  const pill = d.querySelector('.val-pill');
+  d.querySelector('input').addEventListener('input', e => { pill.textContent = e.target.value; fn(Number(e.target.value)); });
+  return d;
+}
+function makeSelectField(l, v, opts, fn) {
+  const d = document.createElement('div'); d.className = 'field';
+  d.innerHTML = `<label>${l}</label><select>${opts.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  d.querySelector('select').addEventListener('change', e => fn(e.target.value));
+  return d;
+}
+
+function buildModeLayerRulesCard(modeKey) {
+  const card = makeCard(`Baseline Layers While In "${modeKey.toUpperCase()}"`);
+  if (!baselineIds.length) {
+    card.innerHTML += '<div style="font-size:11px;color:#64748b;">No baseline GeoJSON layers loaded.</div>';
+    return card;
+  }
+
+  baselineIds.forEach(layerId => {
+    const info = layerMetaMap.get(layerId);
+    if (!info) return;
+    const curRule = getLayerRuleForMode(modeKey, layerId);
+
+    const row = document.createElement('div'); row.className = 'layer-rule-row';
+    row.innerHTML = `<div class="layer-rule-name">${info.title}<span class="layer-rule-ns">${info.namespace}</span></div>`;
+
+    const seg = document.createElement('div'); seg.className = 'seg-group';
+    [
+      { val: 'off',    label: 'Off',  cls: 'on' },
+      { val: 'lens',   label: 'Lens', cls: 'on-lens' },
+      { val: 'always', label: 'All',  cls: 'on' }
+    ].forEach(opt => {
+      const btn = document.createElement('button');
+      btn.className = `seg-btn ${curRule === opt.val ? opt.cls : ''}`;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        setLayerRuleForMode(modeKey, layerId, opt.val);
+        renderStyleInspector();
+      });
+      seg.appendChild(btn);
+    });
+
+    const stBtn = document.createElement('button');
+    stBtn.className = 'mini-btn';
+    stBtn.textContent = '✎';
+    stBtn.title = `Style ${info.title}`;
+    stBtn.addEventListener('click', () => openStyleEditor('geo', layerId, 'appearance'));
+
+    row.append(seg, stBtn);
+    card.appendChild(row);
+  });
+
+  return card;
+}
+
+function buildClippingVolumeCard(styleObj, onUpdate) {
+  const card = makeCard('Clipping Volume');
+  card.appendChild(makeSelectField('Volume Shape', styleObj.clipVolumeType || 'none', ['none', 'cube', 'cuboid', 'sphere', 'cylinder'], v => { styleObj.clipVolumeType = v; onUpdate(true); }));
+  if (styleObj.clipVolumeType === 'cube') card.appendChild(makeRangeField('Cube Edge (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }));
+  else if (styleObj.clipVolumeType === 'cuboid') card.append(
     makeRangeField('Width X (m)', styleObj.clipSizeX ?? 120, 10, 800, 5, v => { styleObj.clipSizeX = v; onUpdate(); }),
     makeRangeField('Depth Y (m)', styleObj.clipSizeY ?? 120, 10, 800, 5, v => { styleObj.clipSizeY = v; onUpdate(); }),
     makeRangeField('Height Z (m)', styleObj.clipSizeZ ?? 120, 10, 800, 5, v => { styleObj.clipSizeZ = v; onUpdate(); })
   );
-  else if (styleObj.clipVolumeType === 'sphere') grp.appendChild(makeRangeField('Sphere Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }));
-  else if (styleObj.clipVolumeType === 'cylinder') grp.append(
+  else if (styleObj.clipVolumeType === 'sphere') card.appendChild(makeRangeField('Sphere Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }));
+  else if (styleObj.clipVolumeType === 'cylinder') card.append(
     makeRangeField('Cylinder Radius (m)', styleObj.clipRadius ?? 80, 5, 500, 5, v => { styleObj.clipRadius = v; onUpdate(); }),
     makeRangeField('Cylinder Height (m)', styleObj.clipHeight ?? 120, 10, 800, 5, v => { styleObj.clipHeight = v; onUpdate(); })
   );
-  return grp;
+  return card;
 }
 
-function buildPointCloudControls(styleObj, onUpdate) {
-  const grp = makeGroup('Point Cloud & Zoom Auto-Hide');
-  grp.append(
-    makeRangeField('PC Point Size', styleObj.pcPointSize ?? 2.5, 0.5, 12, 0.5, v => { styleObj.pcPointSize = v; onUpdate(); }),
+function buildCameraAnd3DTab(styleObj, includeClickCam, onUpdate) {
+  const frag = document.createDocumentFragment();
+  if (includeClickCam) {
+    const camCard = makeCard('Marker Click Camera / Extent');
+    camCard.append(
+      makeRangeField('Click Zoom Level', styleObj.clickZoom ?? 16.5, 11, 20, 0.1, v => { styleObj.clickZoom = v; onUpdate(); }),
+      makeRangeField('Click Pitch (deg)', styleObj.clickPitch ?? 58, 0, 80, 1, v => { styleObj.clickPitch = v; onUpdate(); }),
+      makeRangeField('Click Bearing (deg)', styleObj.clickBearing ?? -35, -180, 180, 5, v => { styleObj.clickBearing = v; onUpdate(); })
+    );
+    const capBtn = document.createElement('button'); capBtn.className = 'mini-btn'; capBtn.style.marginTop = '4px'; capBtn.textContent = 'Use Current Camera Zoom / Pitch / Bearing';
+    capBtn.addEventListener('click', () => {
+      styleObj.clickZoom = Number(map.getZoom().toFixed(2)); styleObj.clickPitch = Math.round(map.getPitch()); styleObj.clickBearing = Math.round(map.getBearing());
+      onUpdate(true);
+    });
+    camCard.appendChild(capBtn);
+    frag.appendChild(camCard);
+  }
+
+  const pcCard = makeCard('Point Cloud Controls');
+  pcCard.append(
+    makeRangeField('Point Size', styleObj.pcPointSize ?? 2.5, 0.5, 12, 0.5, v => { styleObj.pcPointSize = v; onUpdate(); }),
     makeRangeField('Point Sparseness (Step)', styleObj.pcSparseness ?? 1, 1, 15, 1, v => { styleObj.pcSparseness = v; onUpdate(); }),
     makeRangeField('PC Saturation', styleObj.pcSaturation ?? 1.0, 0, 2.5, 0.05, v => { styleObj.pcSaturation = v; onUpdate(); }),
-    makeRangeField('Hide Below Zoom', styleObj.pcMinZoom ?? ATLAS_TUNING.pointCloudMinZoom, 12, 19, 0.1, v => { styleObj.pcMinZoom = v; onUpdate(); })
+    makeRangeField('Auto-Hide Below Zoom', styleObj.pcMinZoom ?? ATLAS_TUNING.pointCloudMinZoom, 12, 19, 0.1, v => { styleObj.pcMinZoom = v; onUpdate(); })
   );
-  grp.appendChild(buildClippingVolumeControls(styleObj, () => { openStyleEditorCurrentRebuild = true; onUpdate(); }));
-  return grp;
+  frag.append(pcCard, buildClippingVolumeCard(styleObj, onUpdate));
+  return frag;
 }
 
-function buildClickZoomExtentControls(styleObj, onUpdate) {
-  const grp = makeGroup('Marker Click Zoom / Extent');
-  grp.append(
-    makeRangeField('Click Zoom Level', styleObj.clickZoom ?? 16.5, 11, 20, 0.1, v => { styleObj.clickZoom = v; onUpdate(); }),
-    makeRangeField('Click Pitch (deg)', styleObj.clickPitch ?? 58, 0, 80, 1, v => { styleObj.clickPitch = v; onUpdate(); }),
-    makeRangeField('Click Bearing (deg)', styleObj.clickBearing ?? -35, -180, 180, 5, v => { styleObj.clickBearing = v; onUpdate(); })
-  );
-  const capBtn = document.createElement('button'); capBtn.className = 'mini-btn'; capBtn.style.marginTop = '4px'; capBtn.textContent = 'Use Current Camera Zoom / Pitch / Bearing';
-  capBtn.addEventListener('click', () => {
-    styleObj.clickZoom = Number(map.getZoom().toFixed(2)); styleObj.clickPitch = Math.round(map.getPitch()); styleObj.clickBearing = Math.round(map.getBearing());
-    onUpdate(); openStyleEditorActiveRefresh();
-  });
-  grp.appendChild(capBtn);
-  return grp;
-}
-
-function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
-  const grp = makeGroup('Labels & Tooltip Box');
+function buildTooltipsTab(styleObj, propKeys, onUpdate) {
+  const frag = document.createDocumentFragment();
+  const lblCard = makeCard('Label & Attribute Fields');
   const lblDiv = document.createElement('div'); lblDiv.className = 'field';
   lblDiv.innerHTML = `<label>Point Label Field</label><select><option value="">(None)</option>${propKeys.map(k => `<option value="${k}" ${k === styleObj.labelField ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
   lblDiv.querySelector('select').addEventListener('change', e => { styleObj.labelField = e.target.value; onUpdate(); });
-  grp.appendChild(lblDiv);
+  lblCard.appendChild(lblDiv);
 
   const ttToggle = document.createElement('label'); ttToggle.className = 'chk-row';
   ttToggle.innerHTML = `<input type="checkbox" ${styleObj.showTooltip ? 'checked' : ''} /> <strong>Enable Attribute Tooltip</strong>`;
   ttToggle.querySelector('input').addEventListener('change', e => { styleObj.showTooltip = e.target.checked; onUpdate(); });
-  grp.appendChild(ttToggle);
+  lblCard.appendChild(ttToggle);
 
   const attrWrap = document.createElement('div'); attrWrap.className = 'attr-grid';
   propKeys.forEach(k => {
@@ -1447,63 +1543,92 @@ function buildLabelTooltipControls(styleObj, propKeys, onUpdate) {
     });
     attrWrap.appendChild(pill);
   });
-  grp.appendChild(attrWrap);
+  lblCard.appendChild(attrWrap);
 
-  grp.append(
-    makeSelectField('Tooltip Style', styleObj.ttTheme || 'dark', ['dark', 'light', 'glass', 'minimal'], v => { styleObj.ttTheme = v; onUpdate(); }),
-    makeSelectField('Tooltip Font', styleObj.ttFont || 'sans', ['sans', 'mono', 'serif'], v => { styleObj.ttFont = v; onUpdate(); }),
+  const boxCard = makeCard('Tooltip Box Styling');
+  boxCard.append(
+    makeSelectField('Style Theme', styleObj.ttTheme || 'dark', ['dark', 'light', 'glass', 'minimal'], v => { styleObj.ttTheme = v; onUpdate(); }),
+    makeSelectField('Font Family', styleObj.ttFont || 'sans', ['sans', 'mono', 'serif'], v => { styleObj.ttFont = v; onUpdate(); }),
     makeRangeField('Text Size (px)', styleObj.ttFontSize ?? 12, 9, 20, 0.5, v => { styleObj.ttFontSize = v; onUpdate(); }),
     makeRangeField('Box Max Width (px)', styleObj.ttBoxWidth ?? 230, 120, 380, 10, v => { styleObj.ttBoxWidth = v; onUpdate(); }),
     makeRangeField('Box Padding (px)', styleObj.ttPadding ?? 8, 3, 18, 1, v => { styleObj.ttPadding = v; onUpdate(); }),
     makeRangeField('Corner Radius (px)', styleObj.ttRadius ?? 10, 0, 20, 1, v => { styleObj.ttRadius = v; onUpdate(); }),
     makeRangeField('Hover Delay (s)', styleObj.ttDelay ?? 1.0, 0, 3, 0.1, v => { styleObj.ttDelay = v; onUpdate(); })
   );
-  return grp;
+
+  frag.append(lblCard, boxCard);
+  return frag;
 }
 
-let lastEditorTarget = null, openStyleEditorCurrentRebuild = false;
-function openStyleEditorActiveRefresh() { if (lastEditorTarget) openStyleEditor(lastEditorTarget.kind, lastEditorTarget.id, true); }
+function openStyleEditor(kind, id, initialTab = null) {
+  closeAllPopovers();
+  const defaultTab = kind === 'geo' ? 'appearance' : 'layers';
+  editorState = { kind, id, tab: initialTab || defaultTab };
+  renderStyleInspector();
+  popStyle.classList.add('show');
+}
 
-function openStyleEditor(kind, id, keepOpen = false) {
-  lastEditorTarget = { kind, id };
-  if (!keepOpen) closeAllPopovers();
+function renderStyleInspector() {
+  const { kind, id, tab } = editorState;
+  styleTabsEl.innerHTML = '';
   styleControlsEl.innerHTML = '';
 
+  const tabs = kind === 'basemap'
+    ? [{ id: 'layers', label: 'Layers' }, { id: 'appearance', label: 'Map & Lens' }]
+    : kind === 'geo'
+    ? [{ id: 'appearance', label: 'Style' }, { id: 'tooltips', label: 'Tooltips' }, { id: 'camera', label: 'Clipping' }]
+    : [{ id: 'layers', label: 'Layers' }, { id: 'appearance', label: 'Appearance' }, { id: 'camera', label: 'Camera & 3D' }, { id: 'tooltips', label: 'Tooltips' }];
+
+  if (!tabs.some(t => t.id === tab)) editorState.tab = tabs[0].id;
+
+  tabs.forEach(t => {
+    const b = document.createElement('button');
+    b.className = `ed-tab ${editorState.tab === t.id ? 'active' : ''}`;
+    b.textContent = t.label;
+    b.addEventListener('click', () => { editorState.tab = t.id; renderStyleInspector(); });
+    styleTabsEl.appendChild(b);
+  });
+
   if (kind === 'basemap') {
-    document.getElementById('style-title').textContent = 'Edit Base Map & Lens';
+    document.getElementById('style-title').textContent = 'Baseline · Map & Lens';
+    if (editorState.tab === 'layers') {
+      styleControlsEl.appendChild(buildModeLayerRulesCard('baseline'));
+      return;
+    }
     const cur = {
-      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.75,
-      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.08,
+      opacity: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-opacity')) || 0.78,
+      brightness: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-brightness')) || 1.06,
       saturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--map-saturation')) || 0.15,
-      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 6.5,
-      lensSize: ATLAS_TUNING.lensRadiusPx * 2, edgeScale: 1.0, clipToLens: false,
+      lensSaturation: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lens-saturation')) || 1.15,
+      lensSize: ATLAS_TUNING.lensRadiusPx * 2, edgeScale: 1.0,
       ...(workingConfig.styles.basemap || {})
     };
     const update = () => { workingConfig.styles.basemap = { ...cur }; hasUnsavedChanges = true; applyBasemapStyle(cur); updateLens(); };
-    const clipChk = document.createElement('label'); clipChk.className = 'chk-row';
-    clipChk.innerHTML = `<input type="checkbox" ${cur.clipToLens ? 'checked' : ''} /> <strong>Clip Baseline to Lens</strong>`;
-    clipChk.querySelector('input').addEventListener('change', e => {
-      cur.clipToLens = e.target.checked;
-      baselineIds.forEach(bid => { const info = layerMetaMap.get(bid); if (info) { info.style.clipToLens = cur.clipToLens; workingConfig.styles[bid] = { ...info.style }; } });
-      update();
-    });
-    styleControlsEl.append(
-      clipChk,
+
+    const satCard = makeCard('Absolute Saturation Controls');
+    satCard.append(
+      makeRangeField('Outside Lens Saturation', cur.saturation, 0, 2, 0.05, v => { cur.saturation = v; update(); }),
+      makeRangeField('Inside Lens Saturation', cur.lensSaturation, 0, 3, 0.05, v => { cur.lensSaturation = v; update(); })
+    );
+    const mapCard = makeCard('Basemap & Lens Geometry');
+    mapCard.append(
       makeRangeField('Map Opacity', cur.opacity, 0.2, 1, 0.05, v => { cur.opacity = v; update(); }),
       makeRangeField('Map Lightness', cur.brightness, 0.85, 1.3, 0.02, v => { cur.brightness = v; update(); }),
-      makeRangeField('Map Saturation (Outside Lens)', cur.saturation, 0, 1, 0.05, v => { cur.saturation = v; update(); }),
-      makeRangeField('Lens Backdrop Saturation', cur.lensSaturation, 0, 20, 0.5, v => { cur.lensSaturation = v; update(); }),
       makeRangeField('Building Edge Size', cur.edgeScale, 0.3, 2.5, 0.1, v => { cur.edgeScale = v; update(); }),
       makeRangeField('Lens Diameter (px)', cur.lensSize, 130, 360, 10, v => { cur.lensSize = v; update(); })
     );
-  } else if (kind === 'lens' || kind === 'fnftp' || kind === 'school') {
+    styleControlsEl.append(satCard, mapCard);
+    return;
+  }
+
+  if (kind === 'lens' || kind === 'fnftp' || kind === 'school') {
     const key = kind === 'lens' ? id : kind;
     const s = { ...lensLayerStyles[key] };
     const propSrc = key === 'fnftp' ? fnftpCollections : key === 'school' ? [...lensCollections.school, ...schoolThesisCollections] : lensCollections[key];
     const propKeys = collectPropertyKeys(propSrc);
-    document.getElementById('style-title').textContent = `Edit ${key.toUpperCase()} Style`;
+    document.getElementById('style-title').textContent = `${key.toUpperCase()} Inspector`;
 
-    const update = () => {
+    const update = (rebuild = false) => {
       lensLayerStyles[key] = { ...s };
       workingConfig.styles[key] = { ...s };
       hasUnsavedChanges = true;
@@ -1512,79 +1637,117 @@ function openStyleEditor(kind, id, keepOpen = false) {
       else if (key === 'school') { renderLensFeatures(); renderSchoolThesisPoints(); }
       else renderLensFeatures();
       syncDeckPointClouds();
-      if (openStyleEditorCurrentRebuild) { openStyleEditorCurrentRebuild = false; openStyleEditor(kind, id, true); }
+      if (rebuild) renderStyleInspector();
     };
 
-    const lensGrp = makeGroup('Lens Appearance & Saturation');
-    lensGrp.appendChild(makeRangeField('Saturation in Lens', s.lensSaturation ?? 1.15, 0, 3.5, 0.05, v => { s.lensSaturation = v; update(); }));
-    styleControlsEl.appendChild(lensGrp);
-
-    if (key === 'school') {
-      const thGrp = makeGroup('Thesis Subtype (Web + Category Links)');
-      thGrp.append(
-        makeRangeField('Thesis Orb Size (px)', s.thesisDotSize ?? 15, 8, 30, 1, v => { s.thesisDotSize = v; update(); }),
-        makeRangeField('Translucency', s.thesisOpacity ?? 0.56, 0.2, 0.95, 0.02, v => { s.thesisOpacity = v; update(); }),
-        makeRangeField('Web Callout Spread (px)', s.thesisRadialSpread ?? 88, 50, 150, 2, v => { s.thesisRadialSpread = v; update(); }),
-        makeRangeField('Category Link Proximity (px)', s.thesisLinkRadius ?? 270, 120, 480, 10, v => { s.thesisLinkRadius = v; update(); }),
-        makeRangeField('Pulse Speed (s)', s.thesisPulseSpeed ?? 3.2, 1.2, 6.0, 0.2, v => { s.thesisPulseSpeed = v; update(); })
-      );
-      styleControlsEl.appendChild(thGrp);
+    if (editorState.tab === 'layers') {
+      styleControlsEl.appendChild(buildModeLayerRulesCard(key));
+      return;
     }
 
-    if (key !== 'fnftp') {
-      const fillGrp = makeGroup(key === 'school' ? 'Studio Subtype — Polygon Fill' : 'Polygon Fill');
-      fillGrp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
-      const lineGrp = makeGroup(key === 'school' ? 'Studio Subtype — Line & Outline' : 'Line & Outline');
-      lineGrp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Line Thickness (px)', s.lineWidth, 1, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
-      styleControlsEl.append(fillGrp, lineGrp);
+    if (editorState.tab === 'appearance') {
+      const lensCard = makeCard('Lens Saturation');
+      lensCard.appendChild(makeRangeField('Feature Saturation in Lens', s.lensSaturation ?? 1.15, 0, 3, 0.05, v => { s.lensSaturation = v; update(); }));
+      styleControlsEl.appendChild(lensCard);
+
+      if (key === 'school') {
+        const thCard = makeCard('Thesis Subtype · Web & Pulses');
+        thCard.append(
+          makeRangeField('Orb Size (px)', s.thesisDotSize ?? 15, 8, 30, 1, v => { s.thesisDotSize = v; update(); }),
+          makeRangeField('Translucency', s.thesisOpacity ?? 0.56, 0.2, 0.95, 0.02, v => { s.thesisOpacity = v; update(); }),
+          makeRangeField('Web Callout Spread (px)', s.thesisRadialSpread ?? 88, 50, 150, 2, v => { s.thesisRadialSpread = v; update(); }),
+          makeRangeField('Category Link Radius (px)', s.thesisLinkRadius ?? 270, 120, 480, 10, v => { s.thesisLinkRadius = v; update(); }),
+          makeRangeField('Pulse Speed (s)', s.thesisPulseSpeed ?? 3.2, 1.2, 6.0, 0.2, v => { s.thesisPulseSpeed = v; update(); })
+        );
+        styleControlsEl.appendChild(thCard);
+      }
+
+      const ptCard = makeCard(key === 'school' ? 'Studio Subtype · Markers' : 'Point Markers');
+      ptCard.appendChild(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
+      if (key === 'fnftp') {
+        ptCard.append(makeRangeField('Dot Size (px)', s.dotSize ?? 14, 6, 30, 1, v => { s.dotSize = v; update(); }), makeRangeField('Dot Opacity', s.pointOpacity ?? 0.95, 0.2, 1, 0.05, v => { s.pointOpacity = v; update(); }));
+      } else {
+        ptCard.appendChild(makeRangeField('Marker Size Scale', s.pointScale ?? 1.0, 0.4, 2.0, 0.05, v => { s.pointScale = v; update(); }));
+      }
+      styleControlsEl.appendChild(ptCard);
+
+      if (key !== 'fnftp') {
+        const vecCard = makeCard(key === 'school' ? 'Studio Subtype · Lines & Fills' : 'Lines & Polygons');
+        vecCard.append(
+          makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }),
+          makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }),
+          makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }),
+          makeRangeField('Line Thickness (px)', s.lineWidth, 1, 14, 0.5, v => { s.lineWidth = v; update(); }),
+          makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }),
+          makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); })
+        );
+        styleControlsEl.appendChild(vecCard);
+      }
+      return;
     }
 
-    const ptGrp = makeGroup('Point Style & Size');
-    ptGrp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }));
-    if (key === 'fnftp') {
-      ptGrp.append(makeRangeField('Dot Size (px)', s.dotSize ?? 14, 6, 30, 1, v => { s.dotSize = v; update(); }), makeRangeField('Dot Opacity', s.pointOpacity ?? 0.95, 0.2, 1, 0.05, v => { s.pointOpacity = v; update(); }));
-    } else {
-      ptGrp.append(makeRangeField('Marker Size Scale', s.pointScale ?? 1.0, 0.4, 2.0, 0.05, v => { s.pointScale = v; update(); }));
+    if (editorState.tab === 'camera') {
+      styleControlsEl.appendChild(buildCameraAnd3DTab(s, ['place', 'networks', 'school'].includes(key), update));
+      return;
     }
-    styleControlsEl.append(ptGrp);
 
-    if (['place', 'networks', 'school'].includes(key)) styleControlsEl.appendChild(buildClickZoomExtentControls(s, update));
-    styleControlsEl.appendChild(buildPointCloudControls(s, update));
-    styleControlsEl.appendChild(buildLabelTooltipControls(s, propKeys, update));
-  } else if (kind === 'geo') {
+    if (editorState.tab === 'tooltips') {
+      styleControlsEl.appendChild(buildTooltipsTab(s, propKeys, update));
+      return;
+    }
+  }
+
+  if (kind === 'geo') {
     const info = layerMetaMap.get(id);
     if (!info) return;
-    document.getElementById('style-title').textContent = `Edit Style: ${info.title}`;
+    document.getElementById('style-title').textContent = `Layer · ${info.title}`;
     const s = { ...info.style };
-    const update = () => { workingConfig.styles[id] = { ...s }; hasUnsavedChanges = true; applyGeoLayerStyle(id, s); if (openStyleEditorCurrentRebuild) { openStyleEditorCurrentRebuild = false; openStyleEditor(kind, id, true); } };
+    const update = (rebuild = false) => {
+      workingConfig.styles[id] = { ...s };
+      hasUnsavedChanges = true;
+      applyGeoLayerStyle(id, s);
+      if (rebuild) renderStyleInspector();
+    };
 
-    const clipChk = document.createElement('label'); clipChk.className = 'chk-row';
-    clipChk.innerHTML = `<input type="checkbox" ${s.clipToLens ? 'checked' : ''} /> <strong>Clip Layer to Lens</strong>`;
-    clipChk.querySelector('input').addEventListener('change', e => { s.clipToLens = e.target.checked; update(); });
-    styleControlsEl.appendChild(clipChk);
+    if (editorState.tab === 'appearance') {
+      const scopeCard = makeCard('Default Baseline Display');
+      const curRule = getLayerRuleForMode('baseline', id);
+      const seg = document.createElement('div'); seg.className = 'seg-group';
+      [{ val: 'off', label: 'Off', cls: 'on' }, { val: 'lens', label: 'Lens Only', cls: 'on-lens' }, { val: 'always', label: 'Everywhere', cls: 'on' }].forEach(opt => {
+        const btn = document.createElement('button'); btn.className = `seg-btn ${curRule === opt.val ? opt.cls : ''}`; btn.textContent = opt.label;
+        btn.addEventListener('click', () => { setLayerRuleForMode('baseline', id, opt.val); renderStyleInspector(); });
+        seg.appendChild(btn);
+      });
+      scopeCard.appendChild(seg);
+      styleControlsEl.appendChild(scopeCard);
 
-    if (info.geom.poly) { const grp = makeGroup('Polygon Fill'); grp.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); })); styleControlsEl.appendChild(grp); }
-    if (info.geom.line || info.geom.poly) { const grp = makeGroup(info.geom.poly ? 'Outline / Stroke' : 'Line Style'); grp.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); })); styleControlsEl.appendChild(grp); }
-    if (info.geom.point) { const grp = makeGroup('Point Style & Size'); grp.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); })); styleControlsEl.append(grp, buildLabelTooltipControls(s, info.propKeys, update)); }
-    styleControlsEl.appendChild(buildClippingVolumeControls(s, () => { openStyleEditorCurrentRebuild = true; update(); }));
+      if (info.geom.poly) {
+        const c = makeCard('Polygon Fill');
+        c.append(makeColorField('Fill Color', s.fillColor, v => { s.fillColor = v; update(); }), makeRangeField('Fill Opacity', s.fillOpacity, 0, 1, 0.05, v => { s.fillOpacity = v; update(); }));
+        styleControlsEl.appendChild(c);
+      }
+      if (info.geom.line || info.geom.poly) {
+        const c = makeCard(info.geom.poly ? 'Outline / Stroke' : 'Line Style');
+        c.append(makeColorField('Line Color', s.lineColor, v => { s.lineColor = v; update(); }), makeRangeField('Thickness (px)', s.lineWidth, 0.5, 14, 0.5, v => { s.lineWidth = v; update(); }), makeRangeField('Line Opacity', s.lineOpacity, 0, 1, 0.05, v => { s.lineOpacity = v; update(); }), makeSelectField('Line Pattern', s.lineDash, ['solid', 'dashed', 'dotted'], v => { s.lineDash = v; update(); }));
+        styleControlsEl.appendChild(c);
+      }
+      if (info.geom.point) {
+        const c = makeCard('Point Style & Size');
+        c.append(makeColorField('Point Color', s.pointColor, v => { s.pointColor = v; update(); }), makeRangeField('Point Radius (px)', s.pointRadius, 1.5, 20, 0.5, v => { s.pointRadius = v; update(); }), makeRangeField('Point Opacity', s.pointOpacity, 0, 1, 0.05, v => { s.pointOpacity = v; update(); }), makeColorField('Stroke Color', s.pointStrokeColor, v => { s.pointStrokeColor = v; update(); }), makeRangeField('Stroke Width', s.pointStrokeWidth, 0, 5, 0.5, v => { s.pointStrokeWidth = v; update(); }));
+        styleControlsEl.appendChild(c);
+      }
+      return;
+    }
+
+    if (editorState.tab === 'tooltips') {
+      styleControlsEl.appendChild(buildTooltipsTab(s, info.propKeys, update));
+      return;
+    }
+
+    if (editorState.tab === 'camera') {
+      styleControlsEl.appendChild(buildClippingVolumeCard(s, update));
+    }
   }
-  popStyle.classList.add('show');
-}
-
-function makeGroup(t) { const d = document.createElement('div'); d.className = 'style-group'; d.innerHTML = `<div class="style-group-title">${t}</div>`; return d; }
-function makeColorField(l, v, fn) { const d = document.createElement('div'); d.className = 'field'; d.innerHTML = `<label>${l}</label><input type="color" value="${v}" />`; d.querySelector('input').addEventListener('input', e => fn(e.target.value)); return d; }
-function makeRangeField(l, v, min, max, step, fn) {
-  const d = document.createElement('div'); d.className = 'field';
-  d.innerHTML = `<label><span>${l}</span><span>${v}</span></label><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" />`;
-  const span = d.querySelectorAll('span')[1];
-  d.querySelector('input').addEventListener('input', e => { span.textContent = e.target.value; fn(Number(e.target.value)); });
-  return d;
-}
-function makeSelectField(l, v, opts, fn) {
-  const d = document.createElement('div'); d.className = 'field';
-  d.innerHTML = `<label>${l}</label><select>${opts.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
-  d.querySelector('select').addEventListener('change', e => fn(e.target.value));
-  return d;
 }
 
 document.querySelectorAll('.edit-badge[data-edit-kind]').forEach(badge => {
@@ -1628,7 +1791,7 @@ document.getElementById('btn-save-github').addEventListener('click', async () =>
     if (getRes.ok) sha = (await getRes.json()).sha;
     const putRes = await fetch(apiUrl, {
       method: 'PUT', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Update Atlas styles, data overrides and extent from Data Centre', content: btoa(unescape(encodeURIComponent(JSON.stringify(savedConfig, null, 2) + '\n'))), ...(sha ? { sha } : {}) })
+      body: JSON.stringify({ message: 'Update Atlas styles, layer rules and extent from Inspector', content: btoa(unescape(encodeURIComponent(JSON.stringify(savedConfig, null, 2) + '\n'))), ...(sha ? { sha } : {}) })
     });
     if (!putRes.ok) throw new Error('Check token permissions (Contents: Read & Write)');
     saveStatus.textContent = 'Saved & published to GitHub! Live in ~1 min.';
@@ -1647,8 +1810,6 @@ document.querySelectorAll('[data-vec-soon]').forEach(b => b.addEventListener('cl
 
 document.getElementById('orb-baseline').addEventListener('click', e => {
   state.showBaseline = !state.showBaseline; e.currentTarget.classList.toggle('active', state.showBaseline);
-  baselineIds.forEach(id => setGeoLayerVisibility(id, state.showBaseline));
-  document.querySelectorAll('#baseline-orbit .sub-orb').forEach(b => b.classList.toggle('on', state.showBaseline));
   syncBaselineLensVisibility();
 });
 
@@ -1700,7 +1861,12 @@ document.getElementById('file-geojson').addEventListener('change', async e => {
     pointCloudRevealedByClick.set(id, true);
     repoPointCloudItems.push({ item: { id, title: document.getElementById('d-title').value || file.name, namespace: 'pointclouds', format: 'pointcloud', color, anchor: { longitude: c.lng, latitude: c.lat, altitude: 0 } }, parsedCloud });
     rebuildDynamicCollections();
-  } else addStyledGeoJson(`local-${Date.now()}`, file.name, JSON.parse(await file.text()), color);
+  } else {
+    const id = `local-${Date.now()}`;
+    addStyledGeoJson(id, file.name, JSON.parse(await file.text()), color);
+    if (!baselineIds.includes(id)) baselineIds.push(id);
+    renderBaselineOrbit();
+  }
 });
 
 document.getElementById('btn-gen-meta').addEventListener('click', () => {
