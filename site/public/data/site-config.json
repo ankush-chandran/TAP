@@ -57,19 +57,6 @@
       "clipRadius": 80,
       "clipHeight": 120
     },
-    "baseline-mbmc-all-lakes-geojson": {
-      "fillColor": "#2563eb",
-      "fillOpacity": 0.28,
-      "lineColor": "#2563eb",
-      "lineWidth": 2.5,
-      "lineOpacity": 0.9,
-      "lineDash": "solid",
-      "pointColor": "#4176e6",
-      "pointRadius": 8,
-      "pointOpacity": 1,
-      "pointStrokeColor": "#ffffff",
-      "pointStrokeWidth": 0.5
-    },
     "basemap": {
       "opacity": 0.85,
       "brightness": 1.17,

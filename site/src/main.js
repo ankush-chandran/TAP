@@ -8,7 +8,7 @@ import { COORDINATE_SYSTEM } from '@deck.gl/core';
 // EASY VISUAL & MAP TUNING VARIABLES (Edit these & run .\push)
 // ============================================================
 const ATLAS_TUNING = {
-  defaultExtent: { center: [72.8615, 19.2825], zoom: 14.3, pitch: 55, bearing: -25 },
+  defaultExtent: { center: [72.85135, 19.28457], zoom: 11.62, pitch: 0, bearing: 0 }, // matches site-config.json so there is no angled-to-top jump
   buildingColor: '#dfd8cc',
   buildingOpacity: 0.92,
   buildingEdgeColor: '#111827',
@@ -86,23 +86,55 @@ let editMode = false;
 let hasUnsavedChanges = false;
 let repoDataLoaded = false;
 
-async function syncRepoConfig() {
-  try {
-    const res = await fetch(`./data/site-config.json?v=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const repoCfg = await res.json();
-    savedConfig = {
-      extent: savedConfig.extent || repoCfg.extent || null,
-      styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) },
-      dataOverrides: { ...(repoCfg.dataOverrides || {}), ...(savedConfig.dataOverrides || {}) },
-      modeLayerRules: { ...(repoCfg.modeLayerRules || {}), ...(savedConfig.modeLayerRules || {}) }
-    };
-    workingConfig = structuredClone(savedConfig);
-    if (workingConfig.extent) map.jumpTo(workingConfig.extent);
-    applyAllSavedStyles();
-    if (repoDataLoaded) rebuildDynamicCollections();
-  } catch { /* no site-config.json yet */ }
+// ---- Loading helpers (start fetching immediately, never wait on the basemap) ----
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function safeStep(label, fn) {
+  try { fn(); } catch (err) { console.error(`[Atlas] ${label} failed:`, err); }
 }
+async function fetchBody(url, kind = 'json', timeoutMs = 20000, missingLabel = 'File missing') {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const bust = `${url}${url.includes('?') ? '&' : '?'}v=${Date.now()}`;
+    const res = await fetch(bust, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`${missingLabel} (${res.status})`);
+    return kind === 'buffer' ? await res.arrayBuffer() : await res.json();
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`);
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+
+// Kick off the repo config download right now (before the map even exists)
+const repoConfigPromise = fetchBody('./data/site-config.json', 'json', 8000, 'site-config.json missing').catch(() => null);
+let repoConfigApplied = false;
+let userMovedCamera = false;
+let styleReady = false;
+
+function applyRepoConfig(repoCfg) {
+  if (repoConfigApplied || !repoCfg) return false;
+  repoConfigApplied = true;
+  savedConfig = {
+    extent: savedConfig.extent || repoCfg.extent || null,
+    styles: { ...(repoCfg.styles || {}), ...(savedConfig.styles || {}) },
+    dataOverrides: { ...(repoCfg.dataOverrides || {}), ...(savedConfig.dataOverrides || {}) },
+    modeLayerRules: { ...(repoCfg.modeLayerRules || {}), ...(savedConfig.modeLayerRules || {}) }
+  };
+  workingConfig = structuredClone(savedConfig);
+  if (workingConfig.extent && !userMovedCamera) safeStep('camera jump', () => map.jumpTo(workingConfig.extent));
+  return true;
+}
+
+// Apply styles -> (re)build all layers -> apply styles again. Safe to call any number of times.
+function requestRebuild() {
+  if (!styleReady || !repoDataLoaded) return;
+  safeStep('apply saved styles', applyAllSavedStyles);
+  safeStep('rebuild collections', rebuildDynamicCollections);
+  safeStep('apply saved styles', applyAllSavedStyles);
+}
+
+// If the config arrives after the data, re-apply it
+repoConfigPromise.then(cfg => { if (applyRepoConfig(cfg)) requestRebuild(); });
 
 // =========================================================
 // 2. MAP + ARCHITECTURAL SKETCH STYLE + DECK.GL OVERLAY
@@ -738,10 +770,31 @@ function initMapLayersOnceReady() {
       paint: { 'line-color': ATLAS_TUNING.buildingEdgeColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, ATLAS_TUNING.buildingEdgeWidthMin, 16, ATLAS_TUNING.buildingEdgeWidthMax], 'line-opacity': ATLAS_TUNING.buildingEdgeOpacity }
     });
   }
-  loadRepoLayers().then(() => syncRepoConfig());
-  loadRepoAnnotations();
 }
-map.on('load', initMapLayersOnceReady);
+// Map init is idempotent and does not depend on the heavy 'load' event (which waits for every visible tile).
+let initDone = false;
+function styleUsable() {
+  try { const s = map.getStyle(); return !!(s && Array.isArray(s.layers) && s.layers.length); } catch { return false; }
+}
+function tryInitMapLayers() {
+  if (initDone || !styleUsable()) return;
+  initDone = true;
+  safeStep('map init', initMapLayersOnceReady);
+  styleReady = true;
+  safeStep('north needle / zoom scale', () => { syncNorthNeedle(); syncZoomScale(); });
+  loadRepoAnnotations();
+  requestRebuild();
+}
+map.on('style.load', tryInitMapLayers);
+map.on('styledata', tryInitMapLayers);
+map.on('load', tryInitMapLayers);
+const initPoll = setInterval(() => { tryInitMapLayers(); if (initDone) clearInterval(initPoll); }, 400);
+setTimeout(() => clearInterval(initPoll), 60000);
+map.on('error', e => console.warn('[Atlas] Map error:', (e && e.error && e.error.message) || e));
+map.on('movestart', e => { if (e && e.originalEvent) userMovedCamera = true; });
+
+// Start downloading layer data immediately; do not wait for the basemap.
+loadRepoLayers().catch(err => { console.error('[Atlas] loadRepoLayers crashed:', err); repoDataLoaded = true; requestRebuild(); });
 
 // =========================================================
 // 5. AUTO-LOAD REPO LAYERS + SCHOOL SUBTYPE DETECTION
@@ -861,46 +914,62 @@ function renderBaselineOrbit() {
 
 async function loadRepoLayers() {
   const listEl = document.getElementById('repo-layer-list');
+  const showErr = html => { if (listEl) listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">${html}</span>`; };
   repoGeojsonItems = [];
   repoPointCloudItems = [];
+  let registry = [];
 
   try {
-    const res = await fetch(`./data/layers.json?v=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) { listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Could not load layers.json (${res.status}). Run .\\push.</span>`; repoDataLoaded = true; rebuildDynamicCollections(); return; }
-    const registry = await res.json();
-    if (!Array.isArray(registry)) { listEl.innerHTML = '<span style="color:#dc2626;font-size:11px;">layers.json is not an array.</span>'; repoDataLoaded = true; rebuildDynamicCollections(); return; }
-
-    for (const item of registry) {
-      if (!item || !item.url) continue;
-      if (item.format === 'pointcloud') {
-        try {
-          const pRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
-          if (!pRes.ok) throw new Error(`Point cloud missing (${pRes.status})`);
-          const parsedCloud = parsePlyBuffer(await pRes.arrayBuffer());
-          if (!parsedCloud || !parsedCloud.count) throw new Error('Could not parse PLY vertices');
-          if (!item.anchor) throw new Error('Missing georeference anchor (.rsinfo / shift)');
-          if (!pointCloudRevealedByClick.has(item.id)) pointCloudRevealedByClick.set(item.id, false);
-          repoPointCloudItems.push({ item, parsedCloud });
-        } catch (err) { repoPointCloudItems.push({ item, parsedCloud: null, error: err.message }); }
-        continue;
-      }
-      if (item.format === 'geojson') {
-        try {
-          const gRes = await fetch(`${item.url}?v=${Date.now()}`, { cache: 'no-store' });
-          if (!gRes.ok) throw new Error(`File missing (${gRes.status})`);
-          const geojson = await gRes.json();
-          const coord = getFirstCoord(geojson);
-          if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) { repoGeojsonItems.push({ item, geojson: null, error: 'Wrong CRS (export as EPSG:4326)' }); continue; }
-          repoGeojsonItems.push({ item, geojson, coord });
-        } catch (err) { repoGeojsonItems.push({ item, geojson: null, error: err.message || 'Could not load GeoJSON' }); }
-      }
+    try {
+      registry = await fetchBody('./data/layers.json', 'json', 15000, 'Could not load layers.json');
+      if (!Array.isArray(registry)) { showErr('layers.json is not an array.'); registry = []; }
+    } catch (err) {
+      showErr(`${err.message}. Run .\\push.`);
+      registry = [];
     }
+
+    const geoItems = registry.filter(i => i && i.url && i.format === 'geojson');
+    const cloudItems = registry.filter(i => i && i.url && i.format === 'pointcloud');
+
+    // 1) All GeoJSON files download in parallel
+    repoGeojsonItems = await Promise.all(geoItems.map(async item => {
+      try {
+        const geojson = await fetchBody(item.url, 'json', 30000, 'File missing');
+        const coord = getFirstCoord(geojson);
+        if (coord && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) return { item, geojson: null, error: 'Wrong CRS (export as EPSG:4326)' };
+        return { item, geojson, coord };
+      } catch (err) {
+        return { item, geojson: null, error: err.message || 'Could not load GeoJSON' };
+      }
+    }));
+
+    // 2) Give the repo config a brief moment so styles/extent are in place before first render
+    await Promise.race([repoConfigPromise.then(cfg => applyRepoConfig(cfg)), sleep(1500)]);
+
+    // 3) Render everything that is not a point cloud right away
     repoDataLoaded = true;
-    rebuildDynamicCollections();
+    requestRebuild();
   } catch (err) {
+    console.error('[Atlas] Layer loading failed:', err);
     repoDataLoaded = true;
-    listEl.innerHTML = `<span style="color:#dc2626;font-size:11px;">Failed loading layers: ${err.message}</span>`;
-    rebuildDynamicCollections();
+    showErr(`Failed loading layers: ${err.message}`);
+    requestRebuild();
+  }
+
+  // 4) Point clouds load afterwards in the background, one by one; they can never block the layers above
+  for (const item of registry.filter(i => i && i.url && i.format === 'pointcloud')) {
+    try {
+      const buffer = await fetchBody(item.url, 'buffer', 180000, 'Point cloud missing');
+      await sleep(0); // let the UI breathe before the heavy parse
+      const parsedCloud = parsePlyBuffer(buffer);
+      if (!parsedCloud || !parsedCloud.count) throw new Error('Could not parse PLY vertices');
+      if (!item.anchor) throw new Error('Missing georeference anchor (.rsinfo / shift)');
+      if (!pointCloudRevealedByClick.has(item.id)) pointCloudRevealedByClick.set(item.id, false);
+      repoPointCloudItems.push({ item, parsedCloud });
+    } catch (err) {
+      repoPointCloudItems.push({ item, parsedCloud: null, error: err.message || 'Could not load point cloud' });
+    }
+    requestRebuild();
   }
 }
 
